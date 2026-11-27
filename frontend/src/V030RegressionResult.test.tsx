@@ -44,7 +44,7 @@ const result = (invocationId = "run-1"): RegressionResult => {
   const evidence = [{ report_id: 20, evidence_ref: "record:0:0" }];
   const explanation = (content: string) => ({ content, evidence_refs: evidence });
   return {
-    schema_version: 2,
+    schema_version: 3,
     generation_status: "complete_ai",
     project_id: 1,
     main_report_id: 20,
@@ -56,6 +56,8 @@ const result = (invocationId = "run-1"): RegressionResult => {
     invocation_id: invocationId,
     config_fingerprint: "config",
     is_mock: true,
+    analysis_mode: "mock",
+    ai_call_count: 0,
     generated_at: "2026-11-24T13:00:00Z",
     prompt_version: "intelligent-regression-v9-full-ai-analysis",
     invocation_status: "completed",
@@ -72,6 +74,24 @@ const result = (invocationId = "run-1"): RegressionResult => {
         { report_id: 21, evidence_ref: "record:0:0" },
       ],
     },
+    inherited_recommendations: [
+      {
+        source_id: "R01",
+        content: "若修复录像链路，应复测录像完整性。",
+        status: "condition_pending",
+        assessment_note: "原建议包含触发条件，当前未证明条件已经发生。",
+        evidence_refs: ["record:0:0"],
+        related_case_numbers: ["EGO-REC-001"],
+        source_findings: [
+          {
+            report_id: 20,
+            evidence_ref: "record:0:0",
+            product_version: "EVT1",
+            finding: "录像文件完整性异常",
+          },
+        ],
+      },
+    ],
     review_notes: [],
     deferred_targets: [],
     summary: "共 3 条候选",
@@ -198,4 +218,15 @@ test("T17 identical current invocation preserves selection, new invocation reset
   view.rerender(<V030RegressionResult key="run-2" result={result("run-2")} />);
   await waitFor(() => expect(checkbox("录像启动").checked).toBe(false));
   expect(screen.getByText("建议总数 3 · 当前命中 3 · 已选 0")).toBeTruthy();
+});
+
+
+test("inherited report recommendations remain visible with their original conditions and evidence", () => {
+  render(<V030RegressionResult result={result()} />);
+  expect(screen.getByRole("region", { name: "继承的报告回归建议" })).toBeTruthy();
+  expect(screen.getByText("原建议 R01")).toBeTruthy();
+  expect(screen.getByText("若修复录像链路，应复测录像完整性。")).toBeTruthy();
+  expect(screen.getByText("条件待确认")).toBeTruthy();
+  expect(screen.getByText(/当前未证明条件已经发生/)).toBeTruthy();
+  expect(screen.getByText(/关联原用例：EGO-REC-001/)).toBeTruthy();
 });

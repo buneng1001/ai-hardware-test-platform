@@ -264,7 +264,7 @@ export function V030ReportTaskMonitor() {
     active?.operation_type === "intelligent_regression"
       ? regressionProgress?.total_batches !== null &&
         regressionProgress?.total_batches !== undefined
-        ? `${regressionProgress.completed_batches}/${regressionProgress.total_batches} 个分析单元`
+        ? `${regressionProgress.completed_batches}/${regressionProgress.total_batches} 个处理单元`
         : ""
       : progress?.total_batches !== null &&
           progress?.total_batches !== undefined &&
@@ -272,17 +272,16 @@ export function V030ReportTaskMonitor() {
         ? `${progress.completed_batches}/${progress.total_batches} 批`
         : "";
   const regressionPhaseLabels: Record<string, string> = {
-    preparing: "准备报告证据",
-    global_analysis: "全局回归范围与影响分析",
-    module_analysis: "分模块证据分析",
-    global_synthesis: "跨模块综合回归策略",
-    detail_generation: "新增结构化回归用例生成",
+    preparing: "准备回归建议",
+    inherit_recommendations: "继承报告已有回归建议",
+    incremental_review: "针对性增量核验",
+    detail_generation: "新增回归用例详情生成",
     validating: "结构与证据校验",
     publishing: "发布完整回归方案",
   };
   const responseProgressLabel =
     regressionProgress &&
-    ["global_analysis", "module_analysis", "global_synthesis", "detail_generation"].includes(
+    ["incremental_review", "detail_generation"].includes(
       regressionProgress.phase,
     )
       ? regressionProgress.stream_event_count > 0

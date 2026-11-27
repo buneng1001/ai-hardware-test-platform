@@ -128,7 +128,7 @@ function regressionResult(summary: string, invocationId = summary) {
     evidence_refs: [source],
   });
   return {
-    schema_version: 2,
+    schema_version: 3,
     generation_status: "complete_ai",
     project_id: 1,
     main_report_id: 23,
@@ -140,8 +140,10 @@ function regressionResult(summary: string, invocationId = summary) {
     invocation_id: invocationId,
     config_fingerprint: "config",
     is_mock: false,
-    generated_at: "2026-11-26T06:00:00Z",
-    prompt_version: "intelligent-regression-v9-full-ai-analysis",
+    analysis_mode: "incremental_ai",
+    ai_call_count: 2,
+    generated_at: "2026-11-27T06:00:00Z",
+    prompt_version: "intelligent-regression-v12-report-recommendation-inheritance",
     invocation_status: "completed",
     analysis_sections: {
       regression_necessity: explanation("需要对报告发现开展定向回归。"),
@@ -150,6 +152,21 @@ function regressionResult(summary: string, invocationId = summary) {
       execution_readiness: explanation("执行前确认设备、版本和测试数据。"),
     },
     key_changes: null,
+    inherited_recommendations: [
+      {
+        source_id: "R01",
+        content: "若修复录像恢复链路，应复测原用例。",
+        status: "condition_pending",
+        assessment_note: "原建议的触发条件尚未得到确认。",
+        evidence_refs: ["record:0:0"],
+        related_case_numbers: ["EGO-REC-001"],
+        source_findings: [{
+          ...source,
+          product_version: "EVT2",
+          finding: "报告记录了恢复路径异常。",
+        }],
+      },
+    ],
     review_notes: [],
     deferred_targets: [],
     summary,
@@ -197,8 +214,8 @@ test("AI is mandatory: generation is blocked when global AI is unavailable", asy
   expect(screen.getByText("请先开启全局 AI")).toBeTruthy();
 });
 
-test("one click automatically runs AI analysis and publishes the four-section regression plan", async () => {
-  const generated = regressionResult("已完成完整 AI 回归分析");
+test("one click inherits report recommendations and performs only scoped incremental analysis", async () => {
+  const generated = regressionResult("已继承报告建议并完成必要的增量核验");
   const submitted: unknown[] = [];
   const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
@@ -236,7 +253,7 @@ test("one click automatically runs AI analysis and publishes the four-section re
   fireEvent.click(screen.getByRole("button", { name: "搜索 / 选择辅助报告" }));
   fireEvent.click(await screen.findByRole("option", { name: /EVT2.*Camera/ }));
   fireEvent.click(button);
-  await screen.findByText("已完成完整 AI 回归分析");
+  await screen.findByText("已继承报告建议并完成必要的增量核验");
   expect(submitted).toEqual([{ report_ids: [21], resume: false }]);
   expect(screen.getByText("01 回归必要性与范围判断")).toBeTruthy();
   expect(screen.getByText("02 影响链路与风险分析")).toBeTruthy();

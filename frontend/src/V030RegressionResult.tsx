@@ -8,6 +8,13 @@ const priorityLabels: Record<string, string> = {
   low: "低",
 };
 
+const inheritedStatusLabels: Record<string, string> = {
+  inherited: "已继承",
+  condition_pending: "条件待确认",
+  adjusted: "修正后继承",
+  review_required: "待核验",
+};
+
 export function V030RegressionResult({ result }: { result: RegressionResult }) {
   const [module, setModule] = useState("");
   const [caseType, setCaseType] = useState("");
@@ -117,6 +124,7 @@ export function V030RegressionResult({ result }: { result: RegressionResult }) {
     ["04 执行准备与验收边界", result.analysis_sections.execution_readiness],
   ] as const;
   const existingRecommendations = result.existing_case_recommendations ?? [];
+  const inheritedRecommendations = result.inherited_recommendations ?? [];
   const evidenceButtons = (refs: { report_id: number; evidence_ref: string }[]) => (
     <div className="v030-regression-source-list" aria-label="分析证据来源">
       {[...new Set(refs.map((item) => item.report_id))].map((id) => (
@@ -136,7 +144,7 @@ export function V030RegressionResult({ result }: { result: RegressionResult }) {
   return (
     <section aria-label="智能回归生成结果" className="v030-regression-current">
       <header className="v030-regression-heading">
-        <h4>智能回归方案 {result.is_mock ? "（Mock）" : "（AI 分析）"}</h4>
+        <h4>智能回归方案 {result.is_mock ? "（Mock）" : result.analysis_mode === "incremental_ai" ? "（增量 AI 核验）" : "（报告建议继承）"}</h4>
         <p className="prototype-muted">
           当前有效建议 · 主报告 #{result.main_report_id}
           {result.generated_at
@@ -144,10 +152,46 @@ export function V030RegressionResult({ result }: { result: RegressionResult }) {
             : ""}
         </p>
         <p className="prototype-muted">
-          基于冻结报告事实、产品画像、版本上下文及原用例定义独立分析生成；管理层最终测试报告仍由「最终测试报告」模块负责。
+          以最终报告已有回归建议为基础，核验相关证据并复用原用例；仅对无法确定的事项进行针对性增量分析。管理层最终测试报告仍由「最终测试报告」模块负责。
         </p>
       </header>
-      <div className="v030-regression-analysis">        {sections.map(([title, section]) => (
+      {inheritedRecommendations.length > 0 && (
+        <section className="v030-regression-inherited" aria-label="继承的报告回归建议">
+          <div className="v030-regression-table-heading">
+            <h4>继承最终报告中的回归建议</h4>
+            <p className="prototype-muted">
+              {inheritedRecommendations.length} 条原始建议完整保留；条件、证据和待核验状态不会被静默删除。
+            </p>
+          </div>
+          <ol className="v030-regression-inherited-list">
+            {inheritedRecommendations.map((item) => (
+              <li key={item.source_id}>
+                <div className="v030-regression-inherited-item-heading">
+                  <strong>原建议 {item.source_id}</strong>
+                  <span className={"v030-regression-inherited-status status-" + item.status}>
+                    {inheritedStatusLabels[item.status] ?? item.status}
+                  </span>
+                </div>
+                <p className="v030-regression-inherited-content">{item.content}</p>
+                <p className="v030-regression-inherited-note">{item.assessment_note}</p>
+                {item.related_case_numbers.length > 0 && (
+                  <p className="v030-regression-inherited-related">
+                    关联原用例：{item.related_case_numbers.join("、")}
+                  </p>
+                )}
+                {item.evidence_refs.length > 0 && (
+                  <p className="v030-regression-inherited-refs">
+                    原始证据引用：{item.evidence_refs.join("、")}
+                  </p>
+                )}
+                {evidenceButtons(item.source_findings)}
+              </li>
+            ))}
+          </ol>
+        </section>
+      )}
+      <div className="v030-regression-analysis">
+        {sections.map(([title, section]) => (
           <article key={title}>
             <h5>{title}</h5>
             <p>{section.content}</p>
@@ -216,12 +260,19 @@ export function V030RegressionResult({ result }: { result: RegressionResult }) {
               </thead>
               <tbody>
                 {existingRecommendations.map((item) => (
-                  <tr key={`${item.module}:${item.case_number}`}>
+                  <tr key={item.record_ref ?? item.id}>
                     <td>{item.case_number}</td>
                     <td>{item.title}</td>
                     <td>{item.module}</td>
                     <td>{priorityLabels[item.priority] ?? item.priority}</td>
-                    <td>{item.reason}</td>
+                    <td>
+                      {item.reason}
+                      {(item.source_recommendation_ids?.length ?? 0) > 0 && (
+                        <small className="v030-regression-source-recommendations">
+                          来源建议：{item.source_recommendation_ids?.join("、")}
+                        </small>
+                      )}
+                    </td>
                     <td>
                       {item.source_findings.map((source, index) => (
                         <button

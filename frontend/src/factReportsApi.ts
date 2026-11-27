@@ -276,6 +276,7 @@ export type RegressionCandidate = {
 export type RegressionExistingCaseRecommendation = {
   id: number;
   case_number: string;
+  record_ref?: string;
   title: string;
   module: string;
   source: string;
@@ -283,6 +284,19 @@ export type RegressionExistingCaseRecommendation = {
   priority: "high" | "medium" | "low";
   reason: string;
   sources: RegressionEvidence[];
+  source_findings: (RegressionEvidence & {
+    product_version: string;
+    finding: string;
+  })[];
+  source_recommendation_ids?: string[];
+};
+export type RegressionInheritedRecommendation = {
+  source_id: string;
+  content: string;
+  status: "inherited" | "condition_pending" | "adjusted" | "review_required";
+  assessment_note: string;
+  evidence_refs: string[];
+  related_case_numbers: string[];
   source_findings: (RegressionEvidence & {
     product_version: string;
     finding: string;
@@ -316,6 +330,8 @@ export type RegressionResult = {
   invocation_id: string;
   config_fingerprint: string;
   is_mock: boolean;
+  analysis_mode: "inheritance_only" | "incremental_ai" | "mock";
+  ai_call_count: number;
   generated_at: string;
   prompt_version: string;
   invocation_status: "completed";
@@ -326,6 +342,7 @@ export type RegressionResult = {
     execution_readiness: RegressionExplanation;
   } | null;
   key_changes: RegressionExplanation | null;
+  inherited_recommendations: RegressionInheritedRecommendation[];
   review_notes: {
     content: string;
     source_findings: (RegressionEvidence & { product_version: string; finding: string })[];

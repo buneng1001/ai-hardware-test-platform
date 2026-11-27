@@ -240,3 +240,59 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+
+.v030-regression-inherited {
+  margin: 14px 0 20px;
+}
+.v030-regression-inherited-list {
+  display: grid;
+  gap: 10px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.v030-regression-inherited-list > li {
+  min-width: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--prototype-color-line);
+  border-radius: 9px;
+  background: var(--prototype-color-surface-muted);
+  overflow-wrap: anywhere;
+}
+.v030-regression-inherited-item-heading {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin-bottom: 8px;
+}
+.v030-regression-inherited-status {
+  padding: 2px 7px;
+  border: 1px solid var(--prototype-color-line);
+  border-radius: 5px;
+  color: var(--prototype-color-muted);
+  font-size: 12px;
+}
+.v030-regression-inherited-status.status-review_required,
+.v030-regression-inherited-status.status-condition_pending {
+  color: var(--prototype-color-warning);
+}
+.v030-regression-current .v030-regression-inherited-content,
+.v030-regression-current .v030-regression-inherited-note,
+.v030-regression-current .v030-regression-inherited-related,
+.v030-regression-current .v030-regression-inherited-refs {
+  margin: 5px 0;
+  white-space: pre-wrap;
+}
+.v030-regression-current .v030-regression-inherited-note,
+.v030-regression-current .v030-regression-inherited-related,
+.v030-regression-current .v030-regression-inherited-refs {
+  color: var(--prototype-color-muted);
+  font-size: 0.88rem;
+}
+.v030-regression-source-recommendations {
+  display: block;
+  margin-top: 5px;
+  color: var(--prototype-color-muted);
+}

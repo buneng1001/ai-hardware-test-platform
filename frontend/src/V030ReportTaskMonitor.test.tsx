@@ -206,7 +206,7 @@ test("regression task monitor shows real streamed response progress", async () =
               status: "running",
               started_at: active.started_at,
               stopping: false,
-              phase: "module_analysis",
+              phase: "incremental_review",
               current_batch_index: 1,
               completed_batches: 0,
               total_batches: 16,

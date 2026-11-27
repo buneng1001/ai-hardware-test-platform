@@ -1,4 +1,4 @@
-"""T15: AI-first, evidence-grounded regression planning from frozen report snapshots."""
+"""T15: regression recommendation inheritance, scoped verification, and asset safety."""
 
 import json
 
@@ -94,108 +94,32 @@ def _load_inputs(report):
     return inputs, catalogs
 
 
-def _first_module(payload):
-    if payload.get("modules"):
-        modules = payload["modules"]
-        module = next((item for item in modules if item.get("records")), modules[0])
-        return module["name"], module["ref"]
-    analyses = payload.get("module_analyses") or []
-    first = analyses[0]
-    return first["module"], first["findings"][0]["evidence_refs"][0]["evidence_ref"]
-
-
-def _global_output(report_id, payload, *, include_target=False, invalid_evidence=False):
-    module_name, module_ref = _first_module(payload)
-    main_refs = [{"report_id": report_id, "evidence_ref": module_ref}]
-    analysis_refs = (
-        [{"report_id": report_id, "evidence_ref": "not-a-real-reference"}] if invalid_evidence else main_refs
+def set_report_recommendations(monkeypatch, report, recommendations):
+    inputs, _ = _load_inputs(report)
+    analysis_payload = dict(inputs["main"]["overall_analysis"])
+    analysis_payload["regression_recommendations"] = recommendations
+    output = ReportAnalysisOutput.model_validate(analysis_payload)
+    completed = ReportAnalysis(
+        status="completed",
+        message="报告 AI 总体分析已完成",
+        output=output,
     )
-    modules = []
-    if payload.get("modules"):
-        modules = [
-            {
-                "module": item["name"],
-                "priority": "high",
-                "reason": item.get("conclusion") or "报告事实支持定向回归。",
-                "evidence_refs": [{"report_id": report_id, "evidence_ref": item["ref"]}],
-            }
-            for item in payload["modules"]
-        ]
-    else:
-        seen = set()
-        for item in payload.get("module_analyses") or []:
-            if item["module"] in seen:
-                continue
-            seen.add(item["module"])
-            ref = item["findings"][0]["evidence_refs"][0]["evidence_ref"]
-            modules.append(
-                {
-                    "module": item["module"],
-                    "priority": "high",
-                    "reason": item["summary"] or "报告事实支持定向回归。",
-                    "evidence_refs": [{"report_id": report_id, "evidence_ref": ref}],
-                }
-            )
-    targets = []
-    if include_target:
-        targets = [
-            {
-                "module": module_name,
-                "title": "录像异常恢复后的文件完整性",
-                "test_item": "异常恢复与文件完整性",
-                "priority": "high",
-                "reason": "报告事实表明异常恢复路径存在回归风险。",
-                "coverage_gap": "现有报告用例未独立验证恢复后的文件可读性和完整性。",
-                "evidence_refs": main_refs,
-            }
-        ]
-    return {
-        "analysis_sections": {
-            "regression_necessity": {
-                "content": "需要针对已验证风险开展定向回归，不据此推断项目放行结论。",
-                "evidence_refs": analysis_refs,
-            },
-            "impact_analysis": {
-                "content": "从报告记录的异常结果分析模块影响，并核对关联路径。",
-                "evidence_refs": main_refs,
-            },
-            "execution_strategy": {
-                "content": "先复测已有用例，再补足经证据确认的覆盖缺口。",
-                "evidence_refs": main_refs,
-            },
-            "execution_readiness": {
-                "content": "执行前核对设备、版本、环境和数据；未提供的阈值不得自行编造。",
-                "evidence_refs": main_refs,
-            },
-        },
-        "key_changes": None,
-        "summary": "已根据报告事实形成回归策略。",
-        "modules": modules,
-        "existing_case_recommendations": [],
-        "new_case_targets": targets,
-        "review_notes": [],
-    }
+    monkeypatch.setattr(
+        regression,
+        "latest_analysis",
+        lambda _connection, report_id: (
+            completed
+            if report_id == report["id"]
+            else ReportAnalysis(status="not_enabled", message="辅助报告未进行 AI 总体分析", output=None)
+        ),
+    )
+    return inputs
 
 
-def _module_output(payload, report_id):
-    analyses = []
-    for module in payload["modules"]:
-        analyses.append(
-            {
-                "module": module["name"],
-                "summary": module.get("conclusion") or "模块报告事实已分析。",
-                "findings": [
-                    {
-                        "content": module.get("conclusion") or "模块报告事实已分析。",
-                        "evidence_refs": [{"report_id": report_id, "evidence_ref": module["ref"]}],
-                    }
-                ],
-                "existing_case_recommendations": [],
-                "new_case_targets": [],
-                "review_notes": [],
-            }
-        )
-    return {"module_analyses": analyses}
+
+
+
+
 
 
 def _detail_output(payload):
@@ -221,183 +145,84 @@ def _detail_output(payload):
     return {"candidates": candidates, "deferred_targets": []}
 
 
-def test_global_synthesis_merges_module_details_from_saved_checkpoints(prepared, monkeypatch):
-    _, report = ready(prepared, monkeypatch)
-    inputs, catalogs = _load_inputs(report)
-    module = next(item for item in inputs["main"]["facts"]["modules"] if item["records"])
-    record = module["records"][0]
-    evidence = [{"report_id": report["id"], "evidence_ref": record["ref"]}]
-    module_analysis = {
-        "module": module["name"],
-        "summary": "该模块存在需要优先验证的风险。",
-        "findings": [{"content": "报告记录了需要复核的执行事实。", "evidence_refs": evidence}],
-        "existing_case_recommendations": [
-            {
-                "module": module["name"],
-                "case_number": record["case_number"],
-                "priority": "high",
-                "reason": "原用例曾出现异常结果，应按原定义复测。",
-                "evidence_refs": evidence,
-            }
-        ],
-        "new_case_targets": [
-            {
-                "module": module["name"],
-                "title": "恢复后文件完整性检查",
-                "test_item": "文件完整性",
-                "priority": "high",
-                "reason": "现有覆盖未验证恢复后的文件状态。",
-                "coverage_gap": "缺少恢复后文件可读性和完整性检查。",
-                "evidence_refs": evidence,
-            }
-        ],
-        "review_notes": [{"content": "执行前需要确认文件完整性判定依据。", "evidence_refs": evidence}],
+
+
+
+
+
+
+def test_case_number_shorthand_resolves_all_named_existing_records():
+    content = "复测 EGO-SYNC-001/002/003，确认三个场景均正常。"
+    assert regression._case_number_is_mentioned("EGO-SYNC-001", content)
+    assert regression._case_number_is_mentioned("EGO-SYNC-002", content)
+    assert regression._case_number_is_mentioned("EGO-SYNC-003", content)
+    assert not regression._case_number_is_mentioned("EGO-SYNC-004", content)
+
+
+def test_target_record_resolution_does_not_treat_supporting_records_as_retests():
+    unit = {
+        "content": "修复后应复测 record:0:1，record:0:0 仅作为历史对照。",
+        "record_refs": ["record:0:0", "record:0:1"],
+        "module_names": ["模块 A"],
     }
-    module_outputs = [{"module_analyses": [module_analysis]}]
-
-    synthesis_input = regression._regression_synthesis_input(module_outputs, inputs, catalogs)
-    compact_analysis = synthesis_input["module_analyses"][0]
-    assert compact_analysis["existing_cases"] == [{"case_number": record["case_number"], "priority": "high"}]
-    assert "reason" not in compact_analysis["existing_cases"][0]
-    assert compact_analysis["new_target_count"] == 1
-
-    raw_global = _global_output(report["id"], synthesis_input)
-    result = regression._validate_global_synthesis_output(raw_global, inputs, catalogs, module_outputs)
-
-    assert [item["case_number"] for item in result["existing_case_recommendations"]] == [record["case_number"]]
-    assert [item["title"] for item in result["new_case_targets"]] == ["恢复后文件完整性检查"]
-    assert [item["content"] for item in result["review_notes"]] == ["执行前需要确认文件完整性判定依据。"]
-    assert module["name"] in result["modules"]
+    payload = {
+        "related_case_index": [
+            {"module": "模块 A", "case_number": "CASE-001", "record_ref": "record:0:0"},
+            {"module": "模块 A", "case_number": "CASE-002", "record_ref": "record:0:1"},
+        ],
+        "related_modules": [{"name": "模块 A", "ref": "module:0"}],
+    }
+    assert regression._recommendation_target_record_refs(unit, payload) == {"record:0:1"}
+    assert regression._recommendation_needs_ai_review(unit, payload) is False
 
 
-def test_global_synthesis_normalizes_cross_module_target_from_main_evidence(prepared, monkeypatch):
-    _, report = ready(prepared, monkeypatch)
-    inputs, catalogs = _load_inputs(report)
-    modules = [item for item in inputs["main"]["facts"]["modules"] if item["records"]]
-    assert len(modules) >= 2
-
-    module_analyses = []
-    cross_module_refs = []
-    for module in modules[:2]:
-        evidence = [{"report_id": report["id"], "evidence_ref": module["records"][0]["ref"]}]
-        cross_module_refs.extend(evidence)
-        module_analyses.append(
-            {
-                "module": module["name"],
-                "summary": "该模块存在需要纳入回归判断的报告事实。",
-                "findings": [{"content": "报告记录了需要复核的事实。", "evidence_refs": evidence}],
-                "existing_case_recommendations": [],
-                "new_case_targets": [],
-                "review_notes": [],
-            }
-        )
-    module_outputs = [{"module_analyses": module_analyses}]
-    synthesis_input = regression._regression_synthesis_input(module_outputs, inputs, catalogs)
-
-    raw_global = _global_output(report["id"], synthesis_input)
-    raw_global["new_case_targets"] = [
-        {
-            "module": "帧率验证 + 多摄同步性 + 多摄画质一致性",
-            "title": "多摄场景跨模块一致性验证",
-            "test_item": "帧率、同步性与画质一致性",
-            "priority": "high",
-            "reason": "多个模块的报告证据共同表明需要验证联动场景。",
-            "coverage_gap": "现有模块级目标未覆盖跨模块同时运行时的一致性。",
-            "evidence_refs": cross_module_refs,
-        }
-    ]
-    result = regression._validate_global_synthesis_output(raw_global, inputs, catalogs, module_outputs)
-
-    assert len(result["new_case_targets"]) == 1
-    assert result["new_case_targets"][0]["module"] == "跨模块"
-    assert "帧率验证 + 多摄同步性 + 多摄画质一致性" not in result["modules"]
-
-    invalid_global = _global_output(report["id"], synthesis_input)
-    invalid_global["new_case_targets"] = [
-        {
-            **raw_global["new_case_targets"][0],
-            "evidence_refs": cross_module_refs[:1],
-        }
-    ]
-    with pytest.raises(ValueError, match="新增目标声明的模块与证据所属模块不一致"):
-        regression._validate_global_synthesis_output(invalid_global, inputs, catalogs, module_outputs)
-
-
-def test_global_module_schemas_accept_more_than_thirty_report_modules():
-    evidence = {"report_id": 1, "evidence_ref": "module-record"}
-    global_explanation = {"content": "根据主报告证据形成回归判断。", "evidence_refs": [evidence]}
-    global_modules = [
-        {
-            "module": f"模块 {index}",
-            "priority": "high",
-            "reason": "主报告证据支持纳入回归范围。",
-            "evidence_refs": [evidence],
-        }
-        for index in range(31)
-    ]
-    merged_modules = [
-        {
-            "module": f"模块 {index}",
-            "priority": "high",
-            "reason": "主报告证据支持纳入回归范围。",
-            "evidence_refs": [evidence],
-        }
-        for index in range(31)
-    ]
-
-    synthesis = regression.RegressionGlobalSynthesisOutput.model_validate(
-        {
-            "analysis_sections": {
-                "regression_necessity": global_explanation,
-                "impact_analysis": global_explanation,
-                "execution_strategy": global_explanation,
-                "execution_readiness": global_explanation,
+def test_existing_case_identity_uses_record_ref_when_case_number_repeats():
+    inputs = {
+        "main": {
+            "report_id": 14,
+            "facts": {
+                "modules": [
+                    {
+                        "name": "录像完整性",
+                        "records": [
+                            {
+                                "ref": "record:0:0",
+                                "case_number": "EGO-REC-001",
+                                "title": "异常断电后的文件完整性（人工）",
+                                "status": "passed",
+                                "source": "manual",
+                            },
+                            {
+                                "ref": "record:0:1",
+                                "case_number": "EGO-REC-001",
+                                "title": "异常断电后的文件完整性（自动化）",
+                                "status": "failed",
+                                "source": "automation",
+                            },
+                        ],
+                    }
+                ]
             },
-            "key_changes": None,
-            "summary": "根据主报告形成回归策略。",
-            "modules": global_modules,
-            "existing_case_recommendations": [],
-            "new_case_targets": [],
-            "review_notes": [],
         }
-    )
-    merged = regression.RegressionGlobalMergedOutput.model_validate(
-        {
-            "analysis_sections": {
-                "regression_necessity": global_explanation,
-                "impact_analysis": global_explanation,
-                "execution_strategy": global_explanation,
-                "execution_readiness": global_explanation,
-            },
-            "key_changes": None,
-            "summary": "根据主报告形成回归策略。",
-            "modules": merged_modules,
-            "existing_case_recommendations": [],
-            "new_case_targets": [],
-            "review_notes": [],
+    }
+    catalogs = {
+        14: {
+            "record:0:0": "人工用例已通过",
+            "record:0:1": "自动化用例失败",
         }
+    }
+    draft = regression.RegressionExistingCaseDraft(
+        module="录像完整性",
+        case_number="EGO-REC-001",
+        record_ref="record:0:1",
+        priority="high",
+        reason="自动化记录失败，需要复测。",
+        evidence_refs=[{"report_id": 14, "evidence_ref": "record:0:1"}],
     )
-
-    legacy = regression.RegressionGlobalOutput.model_validate(
-        {
-            "analysis_sections": {
-                "regression_necessity": global_explanation,
-                "impact_analysis": global_explanation,
-                "execution_strategy": global_explanation,
-                "execution_readiness": global_explanation,
-            },
-            "key_changes": None,
-            "summary": "根据主报告形成回归策略。",
-            "modules": merged_modules,
-            "existing_case_recommendations": [],
-            "new_case_targets": [],
-            "review_notes": [],
-        }
-    )
-
-    assert len(synthesis.modules) == 31
-    assert len(merged.modules) == 31
-    assert len(legacy.modules) == 31
+    validated = regression._validate_existing_drafts([draft], inputs, catalogs)
+    assert len(validated) == 1
+    assert validated[0]["record_ref"] == "record:0:1"
+    assert validated[0]["case_number"] == "EGO-REC-001"
 
 
 def test_request_options_stream_g05_and_keep_output_budget():
@@ -431,13 +256,27 @@ def test_request_options_stream_g05_and_keep_output_budget():
 def test_detail_batch_layout_can_be_restored_from_checkpoint_plan(prepared, monkeypatch):
     _, report = ready(prepared, monkeypatch)
     inputs, catalogs = _load_inputs(report)
-    output = _global_output(report["id"], {"modules": inputs["main"]["facts"]["modules"]}, include_target=True)
     first_module = next(module for module in inputs["main"]["facts"]["modules"] if module["records"])
     first_record = first_module["records"][0]
     first = {
-        **output["new_case_targets"][0],
         "module": first_module["name"],
+        "title": "录像异常恢复后的文件完整性",
+        "test_item": "异常恢复与文件完整性",
+        "priority": "high",
+        "reason": "报告事实表明异常恢复路径存在回归风险。",
+        "coverage_gap": "现有报告用例未独立验证恢复后的文件可读性和完整性。",
         "evidence_refs": [{"report_id": report["id"], "evidence_ref": first_record["ref"]}],
+    }
+    evidence = first["evidence_refs"]
+    output = {
+        "analysis_sections": {
+            "regression_necessity": {"content": "定向回归", "evidence_refs": evidence},
+            "impact_analysis": {"content": "影响范围", "evidence_refs": evidence},
+            "execution_strategy": {"content": "优先复测", "evidence_refs": evidence},
+            "execution_readiness": {"content": "确认环境", "evidence_refs": evidence},
+        },
+        "existing_case_recommendations": [],
+        "new_case_targets": [first],
     }
     output["new_case_targets"] = [
         first,
@@ -471,13 +310,17 @@ def test_main_requires_successful_report_analysis(prepared, monkeypatch):
     assert response.status_code == 409, response.text
 
 
-def test_mock_pipeline_returns_four_sections_without_local_success_mode(prepared, monkeypatch):
+def test_mock_pipeline_inherits_report_recommendations_without_model_calls(prepared, monkeypatch):
     client, report = ready(prepared, monkeypatch)
     response = client.post(endpoint(report), json={"report_ids": []})
     assert response.status_code == 200, response.text
     data = response.json()
-    assert data["schema_version"] == 2
+    inputs, _ = _load_inputs(report)
+    expected = inputs["main"]["overall_analysis"]["regression_recommendations"]
+    assert data["schema_version"] == 3
     assert data["generation_status"] == "complete_ai"
+    assert data["analysis_mode"] == "mock"
+    assert data["ai_call_count"] == 0
     assert set(data["analysis_sections"]) == {
         "regression_necessity",
         "impact_analysis",
@@ -486,15 +329,16 @@ def test_mock_pipeline_returns_four_sections_without_local_success_mode(prepared
     }
     assert "generation_mode" not in data
     assert "ai_enhancement_status" not in data
-    assert data["candidate_count"] == len(data["candidates"])
+    assert data["candidate_count"] == len(data["candidates"]) == 0
+    assert len(data["inherited_recommendations"]) == len(expected)
+    assert all(item["status"] == "inherited" for item in data["inherited_recommendations"])
     assert data["key_changes"] is None
     assert data["summary"]
     assert set(data["report_fingerprints"]) == {str(report["id"])}
     assert client.get(f"/api/fact-reports/{report['id']}").json()["snapshot"] == report["snapshot"]
     assert client.get("/api/settings/ai/active-invocation").json()["active"] is None
 
-
-def test_ai_configuration_is_required_and_no_local_fallback_is_published(prepared, monkeypatch):
+def test_selected_ai_configuration_is_required_before_g05_run(prepared, monkeypatch):
     client, report = ready(prepared, monkeypatch)
     monkeypatch.setattr(regression, "get_selected_snapshot", lambda _connection: None)
     monkeypatch.setattr(
@@ -504,14 +348,45 @@ def test_ai_configuration_is_required_and_no_local_fallback_is_published(prepare
     )
     response = client.post(endpoint(report), json={"report_ids": []})
     assert response.status_code == 409
-    assert "必须调用 AI" in response.json()["detail"]
+    assert "有效的 AI 配置" in response.json()["detail"]
     assert client.get("/api/settings/ai/active-invocation").json()["active"] is None
 
 
-def test_one_click_reanalyzes_frozen_facts_and_generates_structured_case_in_second_ai_stage(prepared, monkeypatch):
+def test_one_click_inherits_report_recommendations_without_unnecessary_model_calls(prepared, monkeypatch):
     client, report = ready(prepared, monkeypatch)
     monkeypatch.setenv("AI_DIAGNOSIS_MODE", "deepseek")
     inputs, _ = _load_inputs(report)
+    monkeypatch.setattr(
+        regression,
+        "get_provider_adapter",
+        lambda _provider: pytest.fail("原建议和证据可直接核验时不应调用模型"),
+    )
+
+    response = client.post(endpoint(report), json={"report_ids": []})
+    assert response.status_code == 200, response.text
+    data = response.json()
+    expected = inputs["main"]["overall_analysis"]["regression_recommendations"]
+    assert data["generation_status"] == "complete_ai"
+    assert data["analysis_mode"] == "inheritance_only"
+    assert data["ai_call_count"] == 0
+    assert len(data["inherited_recommendations"]) == len(expected)
+    assert [item["content"] for item in data["inherited_recommendations"]] == [
+        item["content"] for item in expected
+    ]
+    assert all(item["status"] == "inherited" for item in data["inherited_recommendations"])
+    assert len(data["existing_case_recommendations"]) == len(expected)
+    assert data["candidate_count"] == 0
+    assert data["report_fingerprints"][str(report["id"])] == inputs["main"]["fact_fingerprint"]
+
+def test_only_ambiguous_recommendation_uses_scoped_incremental_ai_and_detail_generation(prepared, monkeypatch):
+    client, report = ready(prepared, monkeypatch)
+    monkeypatch.setenv("AI_DIAGNOSIS_MODE", "deepseek")
+    refs = ["record:0:0", "record:1:0"]
+    recommendation = {
+        "content": "若后续修复跨模块采集链路，应核验相关模块的回归覆盖是否完整。",
+        "evidence_refs": refs,
+    }
+    set_report_recommendations(monkeypatch, report, [recommendation])
     calls = []
 
     class Adapter:
@@ -520,141 +395,93 @@ def test_one_click_reanalyzes_frozen_facts_and_generates_structured_case_in_seco
         def generate_json(self, **kwargs):
             calls.append(kwargs)
             payload = json.loads(kwargs["evidence_json"])
+            if kwargs["stage"] == "intelligent_regression_review":
+                assert "main_overall_analysis" not in payload
+                assert len(payload["related_modules"]) == 2
+                assert all(len(module["records"]) == 1 for module in payload["related_modules"])
+                assert payload["recommendation"]["content"] == recommendation["content"]
+                return {
+                    "assessment": "aligned",
+                    "assessment_note": "两条关联记录均已核验，当前没有可复用用例覆盖的独立新增场景。",
+                    "existing_case_recommendations": [],
+                    "new_case_targets": [
+                        {
+                            "module": "跨模块",
+                            "title": "跨模块采集恢复后的数据一致性",
+                            "test_item": "采集恢复与数据一致性",
+                            "priority": "high",
+                            "reason": "报告建议涉及两个模块的协同恢复。",
+                            "coverage_gap": "需要验证两个模块协同恢复后的数据一致性。",
+                            "evidence_refs": [
+                                {"report_id": report["id"], "evidence_ref": ref}
+                                for ref in refs
+                            ],
+                        }
+                    ],
+                    "review_notes": [],
+                }
             if kwargs["stage"] == "intelligent_regression_detail":
                 return _detail_output(payload)
-            if kwargs["stage"] == "intelligent_regression_module":
-                return _module_output(payload, report["id"])
-            if "module_analyses" in payload:
-                return _global_output(report["id"], payload, include_target=True)
-            assert "main_overall_analysis" in payload
-            assert payload["modules"]
-            assert "case_details" in payload["modules"][0]["records"][0]
-            return _global_output(report["id"], payload, include_target=True)
+            raise AssertionError(f"意外 AI 阶段：{kwargs['stage']}")
 
     monkeypatch.setattr(regression, "get_provider_adapter", lambda _provider: Adapter())
     response = client.post(endpoint(report), json={"report_ids": []})
     assert response.status_code == 200, response.text
     data = response.json()
     assert data["generation_status"] == "complete_ai"
+    assert data["analysis_mode"] == "incremental_ai"
+    assert data["ai_call_count"] == 2
+    assert len(data["inherited_recommendations"]) == 1
+    assert data["inherited_recommendations"][0]["content"] == recommendation["content"]
     assert data["candidate_count"] == 1
     candidate = data["candidates"][0]
-    assert candidate["title"] == "录像异常恢复后的文件完整性"
+    assert candidate["title"] == "跨模块采集恢复后的数据一致性"
     assert candidate["preconditions"] and candidate["input"] and candidate["steps"]
     assert candidate["expected_result"]
     assert candidate["completion_status"] == "ready"
     assert candidate["sources"]
-    assert all(call["stage"].startswith("intelligent_regression") for call in calls)
-    assert any("不得只归纳" in call["system_prompt"] or "重新分析" in call["system_prompt"] for call in calls)
-    assert not any("不是重新分析整份报告" in call["system_prompt"] for call in calls)
-    assert len(calls) >= 2
-    assert data["report_fingerprints"][str(report["id"])] == inputs["main"]["fact_fingerprint"]
+    assert [call["stage"] for call in calls] == [
+        "intelligent_regression_review",
+        "intelligent_regression_detail",
+    ]
 
-
-def test_detail_generation_uses_one_large_batch_and_only_one_controlled_fallback_split(prepared, monkeypatch):
+def test_invalid_original_evidence_is_preserved_and_marked_for_review(prepared, monkeypatch):
     client, report = ready(prepared, monkeypatch)
     monkeypatch.setenv("AI_DIAGNOSIS_MODE", "deepseek")
-    inputs, _ = _load_inputs(report)
-    detail_batch_sizes = []
-    detail_request_options = []
-    detail_config = regression._regression_detail_batch_config
-    request_options = regression._regression_request_options
-    monkeypatch.setattr(regression, "_regression_detail_batch_size", lambda _provider, _model: 64)
+    recommendation = {
+        "content": "若修复采集链路，应复测相关场景。",
+        "evidence_refs": ["not-a-real-reference"],
+    }
+    set_report_recommendations(monkeypatch, report, [recommendation])
     monkeypatch.setattr(
         regression,
-        "_regression_request_options",
-        lambda provider, model, config, *, stage=None: request_options(
-            "siliconflow", "deepseek-ai/DeepSeek-V4.1-Flash", config, stage=stage
-        ),
+        "get_provider_adapter",
+        lambda _provider: pytest.fail("无效原始证据不应通过模型补造"),
     )
-    monkeypatch.setattr(
-        regression,
-        "_regression_detail_batch_config",
-        lambda provider, model, config: detail_config("siliconflow", "deepseek-ai/DeepSeek-V4.1-Flash", config),
-    )
-
-    class Adapter:
-        request_logs = []
-
-        def generate_json(self, **kwargs):
-            payload = json.loads(kwargs["evidence_json"])
-            stage = kwargs["stage"]
-            if stage == "intelligent_regression_module":
-                return _module_output(payload, report["id"])
-            if stage == "intelligent_regression_global":
-                output = _global_output(report["id"], payload, include_target=True)
-                first = output["new_case_targets"][0]
-                first_module = next(
-                    module for module in inputs["main"]["facts"]["modules"] if module["name"] == first["module"]
-                )
-                first["evidence_refs"] = [
-                    {"report_id": report["id"], "evidence_ref": record["ref"]} for record in first_module["records"][:4]
-                ]
-                output["new_case_targets"] = [
-                    {
-                        **first,
-                        "title": f"录像异常恢复后的第 {index + 1} 项完整性检查",
-                        "test_item": f"恢复完整性检查 {index + 1}",
-                    }
-                    for index in range(64)
-                ]
-                return output
-            if stage == "intelligent_regression_detail":
-                detail_batch_sizes.append(len(payload["targets"]))
-                detail_request_options.append(
-                    {"max_output_tokens": kwargs["max_output_tokens"], "thinking_budget": kwargs["thinking_budget"]}
-                )
-                assert all("case_index" not in module for module in payload["modules"])
-                if len(payload["targets"]) > 32:
-                    raise SiliconFlowError(
-                        ModelErrorKind.OUTPUT_TRUNCATED,
-                        "模型输出被截断",
-                        False,
-                        stage=stage,
-                        finish_reason="length",
-                        response_chars=18532,
-                    )
-                return _detail_output(payload)
-            raise AssertionError(f"unexpected stage: {stage}")
-
-    monkeypatch.setattr(regression, "get_provider_adapter", lambda _provider: Adapter())
     response = client.post(endpoint(report), json={"report_ids": []})
-
     assert response.status_code == 200, response.text
     data = response.json()
-    assert data["generation_status"] == "complete_ai"
-    assert data["candidate_count"] == 64
-    assert detail_batch_sizes == [64, 32, 32]
-    assert detail_request_options == [{"max_output_tokens": 40960, "thinking_budget": 2048}] * 3
-
-
-def test_invalid_model_evidence_fails_without_publishing_a_result(prepared, monkeypatch):
-    client, report = ready(prepared, monkeypatch)
-    monkeypatch.setenv("AI_DIAGNOSIS_MODE", "deepseek")
-
-    class Adapter:
-        request_logs = []
-
-        def generate_json(self, **kwargs):
-            payload = json.loads(kwargs["evidence_json"])
-            if kwargs["stage"] == "intelligent_regression_module":
-                return _module_output(payload, report["id"])
-            return _global_output(report["id"], payload, invalid_evidence=True)
-
-    monkeypatch.setattr(regression, "get_provider_adapter", lambda _provider: Adapter())
-    response = client.post(endpoint(report), json={"report_ids": []})
-    assert response.status_code == 422, response.text
-    assert "证据引用不存在" in response.json()["detail"]
-    current = client.get(endpoint(report) + "/current")
-    assert current.status_code == 200
-    assert current.json()["result"] is None
+    inherited = data["inherited_recommendations"][0]
+    assert inherited["content"] == recommendation["content"]
+    assert inherited["evidence_refs"] == ["not-a-real-reference"]
+    assert inherited["status"] == "review_required"
+    assert "无法在主报告冻结快照中定位" in inherited["assessment_note"]
+    assert data["candidate_count"] == 0
+    assert client.get(endpoint(report) + "/current").json()["result"]["invocation_id"] == data["invocation_id"]
     assert client.get("/api/settings/ai/active-invocation").json()["active"] is None
 
-
-def test_network_failure_does_not_publish_or_replace_previous_valid_result(prepared, monkeypatch):
+def test_incremental_ai_failure_preserves_original_recommendation_and_publishes_other_results(prepared, monkeypatch):
     client, report = ready(prepared, monkeypatch)
     first = client.post(endpoint(report), json={"report_ids": []})
     assert first.status_code == 200, first.text
     previous = first.json()
+
+    refs = ["record:0:0", "record:1:0"]
+    recommendation = {
+        "content": "若后续修复跨模块链路，应核验相关用例覆盖是否完整。",
+        "evidence_refs": refs,
+    }
+    set_report_recommendations(monkeypatch, report, [recommendation])
     monkeypatch.setenv("AI_DIAGNOSIS_MODE", "deepseek")
     calls = []
 
@@ -673,69 +500,23 @@ def test_network_failure_does_not_publish_or_replace_previous_valid_result(prepa
             )
 
     monkeypatch.setattr(regression, "get_provider_adapter", lambda _provider: FailedAdapter())
-    failed = client.post(endpoint(report) + "?force=true", json={"report_ids": []})
-    assert failed.status_code == 422
-    assert "可能产生额外模型调用及费用" in failed.json()["detail"]
-    assert "上一份有效建议保持不变" in failed.json()["detail"]
+    result = client.post(endpoint(report) + "?force=true", json={"report_ids": []})
+    assert result.status_code == 200, result.text
+    data = result.json()
     assert len(calls) == 1
+    assert data["analysis_mode"] == "incremental_ai"
+    assert data["ai_call_count"] == 1
+    inherited = data["inherited_recommendations"][0]
+    assert inherited["content"] == recommendation["content"]
+    assert inherited["evidence_refs"] == refs
+    assert inherited["status"] == "review_required"
+    assert "增量核验未完成" in inherited["assessment_note"]
+    assert data["candidate_count"] == 0
     current = client.get(endpoint(report) + "/current")
-    assert current.json()["result"]["invocation_id"] == previous["invocation_id"]
+    assert current.json()["result"]["invocation_id"] != previous["invocation_id"]
+    assert current.json()["result"]["inherited_recommendations"][0]["content"] == recommendation["content"]
     assert client.get("/api/settings/ai/active-invocation").json()["active"] is None
 
-
-def test_module_analysis_coverage_mismatch_retries_as_single_module_requests():
-    modules = [
-        {"name": "录像异常恢复", "ref": "module:video", "records": []},
-        {"name": "蓝牙连接稳定性", "ref": "module:bluetooth", "records": []},
-    ]
-    unit = {
-        "module_names": [module["name"] for module in modules],
-        "payload": {"modules": modules, "product_profile": None},
-    }
-    inputs = {
-        "main": {
-            "report_id": 77,
-            "facts": {"modules": modules},
-        }
-    }
-    catalogs = {77: {"module:video": "录像异常恢复", "module:bluetooth": "蓝牙连接稳定性"}}
-    calls = []
-
-    def analysis(module):
-        return {
-            "module": module["name"],
-            "summary": f"{module['name']}已分析",
-            "findings": [
-                {
-                    "content": f"{module['name']}证据分析",
-                    "evidence_refs": [{"report_id": 77, "evidence_ref": module["ref"]}],
-                }
-            ],
-            "existing_case_recommendations": [],
-            "new_case_targets": [],
-            "review_notes": [],
-        }
-
-    def request_json(stage, prompt, payload):
-        calls.append((stage, prompt, payload))
-        if len(calls) == 1:
-            # Simulate a model that omitted the second module from a two-module batch.
-            return {"module_analyses": [analysis(modules[0])]}
-        assert len(payload["modules"]) == 1
-        assert payload["modules"][0]["name"] in prompt
-        return {"module_analyses": [analysis(payload["modules"][0])]}
-
-    with pytest.raises(regression.ModuleAnalysisCoverageError, match="缺失=.*蓝牙连接稳定性"):
-        regression._validate_module_analysis({"module_analyses": [analysis(modules[0])]}, unit, inputs, catalogs)
-
-    result = regression._request_module_analysis(unit, inputs, catalogs, request_json)
-
-    assert [item["module"] for item in result["module_analyses"]] == [
-        "录像异常恢复",
-        "蓝牙连接稳定性",
-    ]
-    assert len(calls) == 3
-    assert all(call[0] == "intelligent_regression_module" for call in calls)
 
 
 def test_auxiliary_report_without_ai_can_be_used_for_version_comparison(prepared, monkeypatch):
@@ -796,58 +577,67 @@ def test_same_input_guard_only_applies_to_complete_ai_result(prepared, monkeypat
     )
 
 
-def test_resume_reuses_completed_module_analysis_checkpoint(prepared, monkeypatch):
+def test_resume_reuses_completed_recommendation_checkpoint(prepared, monkeypatch):
     client, report = ready(prepared, monkeypatch)
     monkeypatch.setenv("AI_DIAGNOSIS_MODE", "deepseek")
-    monkeypatch.setenv("AI_BATCH_MODULES_PER_BATCH", "1")
-    monkeypatch.setenv("AI_BATCH_RECORDS_PER_BATCH", "1")
-    inputs, catalogs = _load_inputs(report)
-    units = regression._regression_evidence_units(inputs, catalogs, regression._regression_batch_config())
-    assert len(units) >= 2
-
-    fail_once = True
-    module_calls = 0
-    global_calls = 0
+    refs = ["record:0:0", "record:1:0"]
+    recommendations = [
+        {
+            "content": f"若修复跨模块链路，核验相关覆盖是否完整（第 {index + 1} 项）。",
+            "evidence_refs": refs,
+        }
+        for index in range(2)
+    ]
+    set_report_recommendations(monkeypatch, report, recommendations)
+    calls = []
 
     class Adapter:
         request_logs = []
 
         def generate_json(self, **kwargs):
-            nonlocal fail_once, module_calls, global_calls
-            payload = json.loads(kwargs["evidence_json"])
-            if kwargs["stage"] == "intelligent_regression_module":
-                module_calls += 1
-                if fail_once and module_calls == 2:
-                    fail_once = False
-                    raise SiliconFlowError(
-                        ModelErrorKind.NETWORK,
-                        "模型响应传输中断",
-                        False,
-                        stage=kwargs["stage"],
-                        diagnostic="RemoteDisconnected",
-                    )
-                return _module_output(payload, report["id"])
-            if kwargs["stage"] == "intelligent_regression_global":
-                global_calls += 1
-                return _global_output(report["id"], payload)
-            raise AssertionError(f"意外 AI 阶段：{kwargs['stage']}")
+            calls.append(kwargs)
+            assert kwargs["stage"] == "intelligent_regression_review"
+            return {
+                "assessment": "aligned",
+                "assessment_note": "关联记录已核验。",
+                "existing_case_recommendations": [],
+                "new_case_targets": [],
+                "review_notes": [],
+            }
 
     adapter = Adapter()
     monkeypatch.setattr(regression, "get_provider_adapter", lambda _provider: adapter)
+    original_save = regression.RegressionCheckpoints.save
+    save_count = 0
+
+    def fail_second_checkpoint(self, key, index, output):
+        nonlocal save_count
+        save_count += 1
+        if save_count == 2:
+            raise ValueError("模拟第二条建议检查点写入中断")
+        return original_save(self, key, index, output)
+
+    monkeypatch.setattr(regression.RegressionCheckpoints, "save", fail_second_checkpoint)
     failed = client.post(endpoint(report), json={"report_ids": []})
     assert failed.status_code == 422, failed.text
+    assert len(calls) == 2
+
     info = client.post(endpoint(report) + "/repeat-info", json={"report_ids": []})
     assert info.status_code == 200, info.text
     assert info.json()["resume_available"] is True
     assert info.json()["completed_batches"] == 1
-    calls_before_resume = module_calls
+    assert info.json()["total_recommendations"] == 2
+    calls_before_resume = len(calls)
 
+    monkeypatch.setattr(regression.RegressionCheckpoints, "save", original_save)
     resumed = client.post(
         endpoint(report),
         json={"report_ids": [], "resume": True},
     )
     assert resumed.status_code == 200, resumed.text
-    assert resumed.json()["generation_status"] == "complete_ai"
-    assert module_calls == calls_before_resume + len(units) - 1
-    assert global_calls == 1
+    data = resumed.json()
+    assert data["generation_status"] == "complete_ai"
+    assert len(data["inherited_recommendations"]) == 2
+    assert len(calls) == calls_before_resume + 1
+    assert data["ai_call_count"] == 2
     assert client.get("/api/settings/ai/active-invocation").json()["active"] is None
