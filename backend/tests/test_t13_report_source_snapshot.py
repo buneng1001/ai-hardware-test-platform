@@ -106,7 +106,8 @@ def test_t13_manual_multi_select_none_and_independent_historical_statistics(clie
     assert historical[1]["statistics_snapshot"]["pass_rate"] == multi.json()["snapshot"]["pass_rate"]
     exported_html = client.get(f"/api/fact-reports/{document['id']}.html").text
     assert "历史最终报告对照" in exported_html
-    assert '<p class="rate">无可统计结果</p>' in exported_html  # 当前报告不可借用历史通过率
+    assert "无可统计结果" not in exported_html  # 新版报告总览不借用历史通过率；历史统计仍单独保留
+    assert "测试项目总览" in exported_html
     assert "50.0%" in exported_html  # 历史报告保留自身通过率
     assert f"报告 #{origin['id']}" in client.get(f"/api/fact-reports/{document['id']}.txt").text
 

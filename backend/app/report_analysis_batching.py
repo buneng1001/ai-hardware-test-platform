@@ -32,6 +32,7 @@ def validate_report_output(raw_output: dict[str, Any], valid_refs: set[str]) -> 
         *output.risks,
         *output.additional_verifications,
         *output.regression_recommendations,
+        *output.verified_strengths,
         output.stage_recommendation,
         *(output.test_directions or []),
     ]
@@ -53,12 +54,14 @@ def _aggregate(outputs: list[dict[str, Any]]) -> dict[str, Any]:
         "risks": [],
         "additional_verifications": [],
         "regression_recommendations": [],
+        "verified_strengths": [],
         "stage_recommendation": outputs[0].get("stage_recommendation"),
     }
     for output in outputs:
         merged["risks"].extend(output.get("risks", []))
         merged["additional_verifications"].extend(output.get("additional_verifications", []))
         merged["regression_recommendations"].extend(output.get("regression_recommendations", []))
+        merged["verified_strengths"].extend(output.get("verified_strengths", []))
         if not merged["stage_recommendation"]:
             merged["stage_recommendation"] = output.get("stage_recommendation")
     if all(output.get("test_directions") is not None for output in outputs):
@@ -90,21 +93,10 @@ def _aggregate(outputs: list[dict[str, Any]]) -> dict[str, Any]:
         for item in merged["regression_recommendations"]:
             unique_regression.setdefault((item["content"], tuple(item["evidence_refs"])), item)
         merged["regression_recommendations"] = list(unique_regression.values())[:20]
-        stages = list(
-            dict.fromkeys(
-                output["stage_recommendation"]["suggestion"] + "：" + output["stage_recommendation"]["content"]
-                for output in outputs
-            )
-        )
-        if len(stages) > 1:
-            joined = "；".join(stages)
-            merged["stage_recommendation"] = {
-                "suggestion": "多批次分析：综合各批次证据，优先处理高优先级测试方向。",
-                "content": joined[:970] + ("…（其余请见各测试方向）" if len(joined) > 970 else ""),
-                "evidence_refs": list(
-                    dict.fromkeys(ref for output in outputs for ref in output["stage_recommendation"]["evidence_refs"])
-                )[:20],
-            }
+        unique_strengths = {}
+        for item in merged["verified_strengths"]:
+            unique_strengths.setdefault((item["content"], tuple(item["evidence_refs"])), item)
+        merged["verified_strengths"] = list(unique_strengths.values())[:5]
     return merged
 
 

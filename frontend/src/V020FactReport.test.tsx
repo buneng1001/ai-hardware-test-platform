@@ -49,7 +49,7 @@ test("执行与结果页展示真实在线报告摘要、状态和下载入口",
   expect(await screen.findByText(/^报告 #5 · 生成时间/)).toBeVisible();
   expect(screen.getByText("当前在线报告")).toBeVisible();
   expect(screen.getByText(/建议暂缓并补充验证/)).toBeVisible();
-  expect(screen.getByText(/AI 区域状态：not_configured/)).toBeVisible();
+  expect(screen.getByText(/AI 分析状态：未启用/)).toBeVisible();
   expect(screen.getByRole("link", { name: "下载纯文字" })).toHaveAttribute(
     "href",
     "/api/fact-reports/5.txt",
@@ -78,24 +78,35 @@ test("生成最终报告后按固定顺序预览并下载 HTML 与纯文字", as
   fireEvent.click(await screen.findByRole("button", { name: "确认生成" }));
 
   expect(
-    await screen.findByRole("heading", { name: "测试基本信息" }),
+    await screen.findByRole("heading", { name: "测试项目总览" }),
   ).toBeVisible();
   const dialog = screen.getByRole("dialog", { name: "报告 #9 HTML 预览" });
-  expect(
-    within(dialog).getByRole("heading", { name: "总体结论与通过率" }),
-  ).toBeVisible();
   const headings = within(dialog)
     .getAllByRole("heading", { level: 2 })
     .map((item) => item.textContent);
   expect(headings.slice(0, 6)).toEqual([
-    "测试基本信息",
-    "总体结论与通过率",
-    "模块汇总",
-    "未通过用例",
-    "阻塞与未执行",
-    "执行方式通过率",
+    "测试项目总览",
+    "一、软件功能测试",
+    "二、通信与外设测试",
+    "三、稳定性与异常场景测试",
+    "四、固件与系统专项",
+    "AI 测试分析",
   ]);
-  expect(headings).toContain("已使用附件");
+  expect(
+    within(dialog).getAllByText("当前来源中没有归入该领域的测试项目。"),
+  ).toHaveLength(3);
+  expect(
+    within(dialog).queryByRole("heading", { name: "已使用附件", level: 2 }),
+  ).toBeNull();
+  expect(within(dialog).queryByText(/只清理当前报告已使用的原始附件/)).toBeNull();
+  const overviewDomains = Array.from(
+    dialog.querySelectorAll<HTMLDetailsElement>(".prototype-report-overview-domain"),
+  );
+  expect(overviewDomains).toHaveLength(4);
+  expect(overviewDomains.every((domain) => !domain.open)).toBe(true);
+  expect(
+    dialog.querySelector('a[href="#rpt-item-1-1-1"]'),
+  ).not.toBeNull();
   // 预览不再内嵌 iframe，只保留下载入口。
   expect(screen.queryByTitle("事实报告 HTML 预览")).toBeNull();
   expect(screen.getByRole("link", { name: "下载 HTML 报告" })).toHaveAttribute(
@@ -121,23 +132,34 @@ test("生成最终报告后按固定顺序预览并下载 HTML 与纯文字", as
   });
 });
 
-test("报告两组长明细独立折叠，展开后保留原始顺序与全部事实", async () => {
+test("报告详情按模块连续呈现所有测试记录并保留原始顺序", async () => {
   const base = factReport();
+  const original = base.snapshot.modules[0].records[0];
+  const blockedRecord = {
+    ...original,
+    case_number: "SRC-003",
+    title: "断电恢复",
+    status: "blocked",
+    message: "设备未恢复供电",
+    notes: "等待恢复供电条件后补测。",
+  };
+  const notExecutedRecord = {
+    ...original,
+    case_number: "SRC-002",
+    title: "低电量保护",
+    status: "not_executed",
+    message: "未填写补充说明",
+    notes: "",
+  };
   const report = factReport({
     snapshot: {
       ...base.snapshot,
-      issues: {
-        ...base.snapshot.issues,
-        blocked: [
-          {
-            ...base.snapshot.issues.not_executed[0],
-            case_number: "SRC-003",
-            title: "断电恢复",
-            status: "blocked",
-            actual_result: "设备未恢复供电",
-          },
-        ],
-      },
+      modules: [
+        {
+          ...base.snapshot.modules[0],
+          records: [original, blockedRecord, notExecutedRecord],
+        },
+      ],
     },
   });
   stubReportApi({
@@ -153,47 +175,24 @@ test("报告两组长明细独立折叠，展开后保留原始顺序与全部�
   const dialog = await screen.findByRole("dialog", {
     name: "报告 #5 HTML 预览",
   });
-  const failedItems = dialog.querySelector("#rpt-failed-items");
-  const blockedItems = dialog.querySelector("#rpt-blocked-items");
-  expect(failedItems).toHaveAttribute("hidden");
-  expect(blockedItems).toHaveAttribute("hidden");
-  expect(failedItems?.querySelectorAll("li")).toHaveLength(1);
-  expect(blockedItems?.querySelectorAll("li")).toHaveLength(2);
-  expect(blockedItems?.querySelectorAll("li")[0]).toHaveTextContent("SRC-003");
-  expect(blockedItems?.querySelectorAll("li")[1]).toHaveTextContent("SRC-002");
-  const firstFact = failedItems?.querySelector("li");
-  const failedToggle = within(dialog).getByRole("button", {
-    name: "展开未通过用例明细",
-  });
-  const blockedToggle = within(dialog).getByRole("button", {
-    name: "展开阻塞与未执行明细",
-  });
-  expect(failedToggle).toHaveAttribute("aria-expanded", "false");
-  expect(blockedToggle).toHaveAttribute("aria-expanded", "false");
-
-  fireEvent.click(failedToggle);
-  expect(failedItems).not.toHaveAttribute("hidden");
-  expect(blockedItems).toHaveAttribute("hidden");
-  expect(
-    within(dialog).getByRole("button", {
-      name: "收起未通过用例明细",
-    }),
-  ).toHaveAttribute("aria-expanded", "true");
-
-  fireEvent.click(blockedToggle);
-  expect(blockedItems).not.toHaveAttribute("hidden");
-  expect(failedItems?.querySelector("li")).toBe(firstFact);
-  expect(blockedItems?.textContent).toContain("设备未恢复供电");
-  expect(blockedItems?.textContent).toContain("未填写补充说明");
-
-  fireEvent.click(
-    within(dialog).getByRole("button", {
-      name: "收起未通过用例明细",
-    }),
+  const moduleDetails = dialog.querySelector("#rpt-module-software-1-1");
+  const records = Array.from(
+    moduleDetails?.querySelectorAll(".prototype-report-result-table tbody tr") ?? [],
   );
-  expect(failedItems).toHaveAttribute("hidden");
-  expect(blockedItems).not.toHaveAttribute("hidden");
-  expect(failedItems?.querySelectorAll("li")).toHaveLength(1);
+  expect(records).toHaveLength(3);
+  expect(
+    records.map((record) => record.querySelector("td strong")?.textContent),
+  ).toEqual([original.title, "断电恢复", "低电量保护"]);
+  expect(records[1]).toHaveTextContent("设备未恢复供电");
+  expect(records[1]).toHaveTextContent("等待恢复供电条件后补测。");
+  expect(records[2]).toHaveTextContent("本次未执行");
+  expect(records.map((record) => record.textContent)).toEqual(
+    expect.arrayContaining([
+      expect.stringContaining("SRC-003"),
+      expect.stringContaining("SRC-002"),
+    ]),
+  );
+  expect(moduleDetails?.querySelectorAll("details")).toHaveLength(0);
 });
 
 test("只有人工记录时也允许生成报告", async () => {
@@ -288,7 +287,7 @@ test("历史快照警告和 AI 未配置不会阻止报告交付", async () => {
   expect(
     await screen.findByText("当前记录来自历史配置，报告将使用历史快照。"),
   ).toBeVisible();
-  expect(screen.getByText(/AI 区域状态：not_configured/)).toBeVisible();
+  expect(screen.getByText(/AI 分析状态：未启用/)).toBeVisible();
   expect(
     screen.getByRole("button", { name: "预览最新报告（HTML）" }),
   ).toBeEnabled();
@@ -352,9 +351,12 @@ test("自动化和人工结果冲突时保留双方记录并标记结果不一�
   const dialog = await screen.findByRole("dialog", {
     name: "报告 #5 HTML 预览",
   });
-  expect(within(dialog).getByText("存在结果不一致")).toBeVisible();
+  expect(within(dialog).getByText("确定性数据检查结果符合用例预期。")).toBeVisible();
+  expect(within(dialog).getByText("实际无法开始录制")).toBeVisible();
   expect(within(dialog).getAllByText(/结果不一致/).length).toBeGreaterThan(1);
-  expect(within(dialog).getByText(/已保留双方事实记录/)).toBeVisible();
+  expect(
+    within(dialog).queryByText("自动化和人工记录结果不一致，已保留双方事实记录。"),
+  ).toBeNull();
 });
 
 test("没有在线报告时禁用预览，加载失败可重试", async () => {

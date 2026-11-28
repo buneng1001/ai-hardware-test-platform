@@ -38,6 +38,32 @@ function baseState() {
     reports: {},
   };
 }
+
+test("历史 AI 建议中的内部证据键显示为真实模块和测试项目名称", async () => {
+  const analysis = completedAnalysis();
+  analysis.output!.regression_recommendations[0].content =
+    "修复后优先回归 module:0，重点复测 record:0:0（SRC-001），并参考 stage_progress。";
+  stubReportApi({
+    ...baseState(),
+    history: [reportHistoryItem(5)],
+    reports: { 5: factReport({ analysis }) },
+  });
+  await openReportView();
+  fireEvent.click(
+    await screen.findByRole("button", { name: "预览最新报告（HTML）" }),
+  );
+
+  const dialog = await screen.findByRole("dialog", {
+    name: "报告 #5 HTML 预览",
+  });
+  expect(
+    within(dialog).getAllByText(
+      "修复后优先回归 采集，重点复测 录制，并参考 总体测试结论。",
+    ),
+  ).toHaveLength(1);
+  expect(within(dialog).queryByText(/module:0|record:0:0|stage_progress/)).toBeNull();
+});
+
 test("AI 分析未启用时展示未启用状态且事实报告仍可查看", async () => {
   stubReportApi({
     ...baseState(),
@@ -56,7 +82,7 @@ test("AI 分析未启用时展示未启用状态且事实报告仍可查看", as
     0,
   );
   expect(
-    within(dialog).getByRole("heading", { name: "测试基本信息" }),
+    within(dialog).getByRole("heading", { name: "测试项目总览" }),
   ).toBeVisible();
   expect(
     within(dialog).getByRole("button", { name: "重试报告分析" }),
@@ -91,7 +117,7 @@ test("输出截断时明确提示截断而不是格式不兼容", async () => {
     name: "报告 #5 HTML 预览",
   });
   expect(
-    within(dialog).getByText(/模型输出被截断（finish_reason=length）/),
+    within(dialog).getByText(/模型返回内容不完整/),
   ).toBeVisible();
   expect(
     within(dialog).getByText("下一步：缩小单批范围或提高输出上限后重试"),
@@ -126,7 +152,7 @@ test("AI 分析失败时展示接口原因，并支持单独重试成功", async
     name: "报告 #5 HTML 预览",
   });
   expect(within(dialog).getByText("分析未完成")).toBeVisible();
-  expect(within(dialog).getByText("分析未完成：模型请求超时")).toBeVisible();
+  expect(within(dialog).getByText("AI 分析未完成：模型请求超时。")).toBeVisible();
   expect(
     within(dialog).getByText("下一步：检查网络或缩小请求范围后重试"),
   ).toBeVisible();
@@ -140,11 +166,9 @@ test("AI 分析失败时展示接口原因，并支持单独重试成功", async
     ),
   ).toBeVisible();
   expect(
-    within(dialog).getByText("优先人工复核失败与结果不一致项。"),
-  ).toBeVisible();
-  expect(
-    within(dialog).getByRole("link", { name: "stage_progress" }),
-  ).toHaveAttribute("href", "#rpt-overview");
+    within(dialog).getAllByText("优先人工复核失败与结果不一致项。").length,
+  ).toBeGreaterThan(0);
+  expect(within(dialog).queryByText("stage_progress")).toBeNull();
   expect(
     callsOf(fetchMock).filter(
       ([input, init]) =>
@@ -198,7 +222,7 @@ test("报告 AI 正在执行时允许就地取消，并显示正在停止状态"
     ),
   ).toHaveLength(1);
   expect(
-    within(dialog).getByRole("heading", { name: "总体结论与通过率" }),
+    within(dialog).getByRole("heading", { name: "测试项目总览" }),
   ).toBeVisible();
 });
 
@@ -350,11 +374,40 @@ test("点击取消时后台已失败，弹窗直接刷新终态而非停留运�
   ).toHaveLength(1);
 });
 
-test("AI 分析完成后只展示建议区域且事实结论保持不变", async () => {
+test("AI 分析完成后按结论、成果、问题和风险分层展示，并区分验证未达标与产品缺陷", async () => {
+  const analysis = completedAnalysis();
+  analysis.output!.quality_status = "undetermined";
+  analysis.output!.overall_evaluation = {
+    main_issues: [{ content: "自动化模拟失败尚待实机核实。", evidence_refs: ["record:0:0"] }],
+    quality_risks: [{ content: "当前证据不足以确认实机图像质量。", evidence_refs: ["record:0:0"] }],
+    next_steps: [{ content: "先核对判定口径，再完成实机复测。", evidence_refs: ["record:0:0"] }],
+  };
+  analysis.output!.stage_recommendation.content =
+    "本轮纳入报告的执行记录共 2 项：通过 0 项、失败 1 项、阻塞 0 项、未执行 1 项。自动化记录包含模拟执行，不能单独作为实机质量结论。";
+  analysis.output!.test_directions = [
+    {
+      dimension: "functional",
+      priority: "high",
+      title: "强光环境解析力",
+      coverage_gap: "缺少强光环境下的稳定性复测。",
+      risk: "强光场景下可能出现解析力下降。",
+      direction: "补充实机强光场景复测。",
+      evidence_refs: ["record:0:0"],
+    },
+    {
+      dimension: "performance",
+      priority: "medium",
+      title: "长时间运行画质",
+      coverage_gap: "缺少长时间运行验证。",
+      risk: "长时间运行后可能出现画质累积损失。",
+      direction: "补充长时间运行验证。",
+      evidence_refs: ["module:0"],
+    },
+  ];
   stubReportApi({
     ...baseState(),
     history: [reportHistoryItem(5)],
-    reports: { 5: factReport({ analysis: completedAnalysis() }) },
+    reports: { 5: factReport({ analysis }) },
   });
   await openReportView();
   fireEvent.click(
@@ -365,23 +418,44 @@ test("AI 分析完成后只展示建议区域且事实结论保持不变", async
     name: "报告 #5 HTML 预览",
   });
   expect(within(dialog).getByText("分析已完成")).toBeVisible();
+  expect(within(dialog).getByText("本轮验证未达标")).toBeVisible();
+  expect(within(dialog).getByText(/不代表已经确认产品质量不合格/)).toBeVisible();
+  expect(within(dialog).getByText("自动化模拟失败尚待实机核实。")).toBeVisible();
+  expect(
+    within(dialog).getByText("自动化记录包含模拟执行，不能单独作为实机质量结论。"),
+  ).toBeVisible();
+  expect(within(dialog).queryByText(/本轮纳入报告的执行记录共/)).toBeNull();
+  const executionTable = dialog.querySelector(
+    "table.v030-analysis-execution-table",
+  ) as HTMLTableElement;
+  expect(executionTable).not.toBeNull();
+  expect(within(executionTable).getByRole("columnheader", { name: "记录总数" })).toBeVisible();
+  expect(within(executionTable).getByRole("row", { name: /合计 2 0 1 0 1/ })).toBeVisible();
+  expect(within(dialog).getByRole("heading", { name: "重点测试方向（2 项）" })).toBeVisible();
+  const highPriority = within(dialog).getByText("高优先级（1 项）").closest("details");
+  const mediumPriority = within(dialog).getByText("中优先级（1 项）").closest("details");
+  expect(highPriority).toHaveAttribute("open");
+  expect(mediumPriority).not.toHaveAttribute("open");
   expect(
     within(dialog).getAllByText(/不构成强制质量门禁/).length,
   ).toBeGreaterThan(0);
   expect(
-    within(dialog).getByRole("heading", { name: "AI 风险提示" }),
+    within(dialog).getByRole("heading", { name: "主要问题" }),
   ).toBeVisible();
   expect(
-    within(dialog).getByRole("heading", { name: "AI 补充验证建议" }),
+    within(dialog).getByRole("heading", { name: "质量风险" }),
   ).toBeVisible();
   expect(
-    within(dialog).getByRole("heading", { name: "AI 回归建议" }),
+    within(dialog).getByRole("heading", { name: "后续验证重点" }),
   ).toBeVisible();
   expect(
-    within(dialog).getByRole("heading", { name: "总体结论与通过率" }),
+    within(dialog).getByRole("heading", { name: "条件式回归建议" }),
   ).toBeVisible();
   expect(
-    within(dialog).getAllByText("建议暂缓并补充验证").length,
+    within(dialog).getByRole("heading", { name: "测试项目总览" }),
+  ).toBeVisible();
+  expect(
+    within(dialog).getAllByText("不通过").length,
   ).toBeGreaterThan(0);
 });
 
@@ -426,25 +500,235 @@ test("专业测试分析按优先级合并缺口风险和测试方向，历史�
     name: "报告 #5 HTML 预览",
   });
   expect(
-    within(dialog).getByRole("heading", { name: "01 综合评价" }),
+    within(dialog).getByRole("heading", { name: "整体测试评价" }),
   ).toBeVisible();
   expect(
-    within(dialog).getByRole("heading", { name: "03 下一阶段测试重点" }),
-  ).toBeVisible();
-  const high = within(dialog).getByText("实机功能覆盖").closest("details")!;
-  const medium = within(dialog).getByText("录像性能").closest("details")!;
-  expect(high.open).toBe(true);
-  expect(medium.open).toBe(false);
+    within(dialog).queryByRole("heading", { name: "改进建议及后续验证方向" }),
+  ).toBeNull();
+  const keyIssues = within(dialog)
+    .getByRole("heading", { name: "主要问题" })
+    .closest(".v030-analysis-block") as HTMLElement;
+  const high = within(keyIssues).getByText(/实机功能覆盖：仅有模拟证据/).closest("li")!;
+  const medium = within(keyIssues).getByText(/录像性能：缺少性能证据/).closest("li")!;
   expect(
     high.compareDocumentPosition(medium) & Node.DOCUMENT_POSITION_FOLLOWING,
   ).toBeTruthy();
-  expect(within(high).getByText("补齐实机功能验证")).toBeVisible();
+  const nextSteps = within(dialog)
+    .getByRole("heading", { name: "后续验证重点" })
+    .closest(".v030-analysis-block") as HTMLElement;
+  expect(within(nextSteps).getByText("实机功能覆盖：补齐实机功能验证")).toBeVisible();
+  expect(within(dialog).queryByText("product_profile")).toBeNull();
+  expect(within(dialog).queryByText("execution_context")).toBeNull();
   expect(
-    within(dialog).queryByRole("heading", { name: "AI 风险提示" }),
+    within(dialog).queryByRole("heading", { name: "重点测试方向" }),
   ).toBeNull();
   expect(
-    within(dialog).getByRole("heading", { name: "总体结论与通过率" }),
+    within(dialog).getByRole("heading", { name: "测试项目总览" }),
   ).toBeVisible();
+});
+
+test("跨模块关联分析只展示具有两个不同模块证据的分析方向", async () => {
+  const baseReport = factReport();
+  const analysis = completedAnalysis();
+  analysis.output!.test_directions = [
+    {
+      dimension: "functional",
+      priority: "high",
+      title: "采集与通信链路协同",
+      coverage_gap: "缺少采集到传输的端到端验证。",
+      risk: "采集状态与通信状态切换可能互相影响。",
+      direction: "增加采集、传输连续切换和中断恢复验证。",
+      evidence_refs: ["module:0", "module:1"],
+    },
+    {
+      dimension: "functional",
+      priority: "medium",
+      title: "单模块录制边界",
+      coverage_gap: "缺少单模块边界条件。",
+      risk: "录制状态异常可能影响当前模块。",
+      direction: "补充录制边界条件验证。",
+      evidence_refs: ["module:0", "record:0:0"],
+    },
+  ];
+  const secondRecord = {
+    ...baseReport.snapshot.modules[0].records[0],
+    case_number: "SRC-003",
+    title: "蓝牙连接",
+    module: "通信",
+    test_item: "蓝牙连接",
+    status: "passed" as const,
+    message: "连接成功并保持稳定。",
+    result_consistency: undefined,
+  };
+  const report = factReport({
+    analysis,
+    snapshot: {
+      ...baseReport.snapshot,
+      modules: [
+        ...baseReport.snapshot.modules,
+        {
+          ...baseReport.snapshot.modules[0],
+          name: "通信",
+          conclusion: "通过",
+          records: [secondRecord],
+        },
+      ],
+    },
+  });
+  stubReportApi({
+    ...baseState(),
+    history: [reportHistoryItem(5)],
+    reports: { 5: report },
+  });
+  await openReportView();
+  fireEvent.click(
+    await screen.findByRole("button", { name: "预览最新报告（HTML）" }),
+  );
+  const dialog = await screen.findByRole("dialog", {
+    name: "报告 #5 HTML 预览",
+  });
+  const crossModule = within(dialog)
+    .getByRole("heading", { name: "跨模块关联" })
+    .closest(".v030-analysis-block") as HTMLElement;
+  expect(within(crossModule).getByText(/采集与通信链路协同/)).toBeVisible();
+  expect(within(crossModule).getByText("采集、通信")).toBeVisible();
+  expect(within(crossModule).queryByText(/单模块录制边界/)).toBeNull();
+  expect(
+    within(dialog).getByRole("heading", { name: "重点测试方向（2 项）" }),
+  ).toBeVisible();
+  const priorityDetails = dialog.querySelectorAll(
+    ".v030-analysis-priority-details",
+  );
+  const highPriority = priorityDetails[0] as HTMLDetailsElement;
+  const mediumPriority = priorityDetails[1] as HTMLDetailsElement;
+  expect(highPriority.open).toBe(true);
+  expect(mediumPriority.open).toBe(false);
+  const singleModuleDirection = within(mediumPriority).getByText(/单模块录制边界/);
+  expect(singleModuleDirection).not.toBeVisible();
+  fireEvent.click(within(mediumPriority).getByText("中优先级（1 项）"));
+  expect(singleModuleDirection).toBeVisible();
+  expect(
+    within(mediumPriority).queryByText("补充验证录制中断后的文件完整性。"),
+  ).toBeNull();
+  const regressionDetails = dialog.querySelector(
+    ".v030-analysis-regression-details",
+  ) as HTMLDetailsElement;
+  expect(regressionDetails.open).toBe(false);
+  fireEvent.click(within(regressionDetails).getByText("展开 1 条回归建议"));
+  expect(
+    within(regressionDetails).getByText("下一版本回归录制恢复用例。"),
+  ).toBeVisible();
+});
+
+test("整体评价明确展示本轮质量状态和已验证成果，不把总结误放进后续计划", async () => {
+  const baseSnapshot = factReport().snapshot;
+  const passedRate = {
+    tested: 1,
+    passed: 1,
+    failed: 0,
+    blocked: 0,
+    not_executed: 0,
+    total: 1,
+    rate: 100,
+  };
+  const emptyRate = {
+    tested: 0,
+    passed: 0,
+    failed: 0,
+    blocked: 0,
+    not_executed: 0,
+    total: 0,
+    rate: null,
+  };
+  const passedSnapshot = {
+    ...baseSnapshot,
+    basic_information: {
+      ...baseSnapshot.basic_information,
+      automation_execution: baseSnapshot.basic_information.automation_execution
+        ? { ...baseSnapshot.basic_information.automation_execution, execution_mode: "real" }
+        : null,
+    },
+    scope_overview: {
+      ...baseSnapshot.scope_overview,
+      original_case_count: 1,
+      automation_case_count: 1,
+      manual_case_count: 0,
+      counts: { passed: 1, failed: 0, blocked: 0, not_executed: 0 },
+    },
+    pass_rate: {
+      overall: passedRate,
+      automation: passedRate,
+      manual: emptyRate,
+    },
+    issues: { failed: [], blocked: [], not_executed: [] },
+    module_summary: baseSnapshot.module_summary.map((module) => ({
+      ...module,
+      conclusion: "通过",
+      counts: { passed: 1, failed: 0, blocked: 0, not_executed: 0 },
+      pass_rate: passedRate,
+    })),
+    modules: baseSnapshot.modules.map((module) => ({
+      ...module,
+      conclusion: "通过",
+      counts: { passed: 1, failed: 0, blocked: 0, not_executed: 0 },
+      records: module.records.map((record) => ({
+        ...record,
+        status: "passed" as const,
+        message: "设备连接与录制基础能力验证通过。",
+      })),
+    })),
+  };
+  const analysis = completedAnalysis();
+  analysis.output!.quality_status = "met";
+  analysis.output!.stage_recommendation.suggestion =
+    "本轮选定范围内的有效执行记录全部通过；该结论不外推至未覆盖能力。";
+  analysis.output!.stage_recommendation.content =
+    "本轮范围仅覆盖当前选定的自动化记录，结论不外推至未覆盖能力。";
+  analysis.output!.overall_evaluation = {
+    main_issues: [],
+    quality_risks: [],
+    next_steps: [],
+  };
+  analysis.output!.verified_strengths = [{
+    content: "设备连接与录制基础能力已通过本轮验证。",
+    evidence_refs: ["record:0:0"],
+  }];
+  stubReportApi({
+    ...baseState(),
+    history: [reportHistoryItem(5)],
+    reports: { 5: factReport({ analysis, snapshot: passedSnapshot }) },
+  });
+  await openReportView();
+  fireEvent.click(
+    await screen.findByRole("button", { name: "预览最新报告（HTML）" }),
+  );
+  const dialog = await screen.findByRole("dialog", {
+    name: "报告 #5 HTML 预览",
+  });
+
+  expect(within(dialog).getByText("本轮范围达标")).toBeVisible();
+  expect(
+    within(dialog).getByRole("heading", { name: "已验证成果" }),
+  ).toBeVisible();
+  expect(within(dialog).getByRole("heading", { name: "主要问题" })).toBeVisible();
+  expect(within(dialog).getByRole("heading", { name: "质量风险" })).toBeVisible();
+  expect(within(dialog).getByRole("heading", { name: "后续验证重点" })).toBeVisible();
+  expect(
+    within(dialog).getByText("设备连接与录制基础能力已通过本轮验证。"),
+  ).toBeVisible();
+  const executionTable = dialog.querySelector(
+    "table.v030-analysis-execution-table",
+  ) as HTMLTableElement;
+  expect(executionTable).not.toBeNull();
+  expect(
+    within(executionTable).getByRole("row", { name: /合计 1 1 0 0 0/ }),
+  ).toBeVisible();
+  expect(
+    within(dialog).getByText("本轮范围仅覆盖当前选定的自动化记录，结论不外推至未覆盖能力。"),
+  ).toBeVisible();
+  expect(
+    within(dialog).queryByRole("heading", { name: "后续验证计划" }),
+  ).toBeNull();
 });
 
 test("T07 同输入报告再运行先确认，默认保留旧结果", async () => {

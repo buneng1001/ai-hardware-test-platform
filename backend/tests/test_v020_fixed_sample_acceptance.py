@@ -162,7 +162,16 @@ def test_v020_fixed_sample_covers_migrations_api_fallbacks_reports_and_trends(tm
         for suffix in ("txt", "html"):
             downloaded = client.get(f"/api/fact-reports/{report_body['id']}.{suffix}")
             assert downloaded.status_code == 200, downloaded.text
-            assert "总体结论与通过率" in downloaded.text
+            for heading in (
+                "测试项目总览",
+                "一、软件功能测试",
+                "二、通信与外设测试",
+                "三、稳定性与异常场景测试",
+                "四、固件与系统专项",
+                "AI 测试分析",
+            ):
+                assert heading in downloaded.text
+            assert "fixed-evidence.txt" in downloaded.text
 
         # 分析服务故障不能影响已保存的报告事实。
         class UnavailableAdapter:

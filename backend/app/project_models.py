@@ -13,7 +13,7 @@ class ProductProfile(BaseModel):
     buzzer: bool = False
     interfaces: str = Field(default="", max_length=300)
     test_environment: str = Field(default="办公室常温，温度：26℃~28℃", max_length=300)
-    platform: Literal["none", "web", "app"] = "none"
+    platform: Literal["none", "web", "app", "hardware_software"] = "none"
     web_url: str = Field(default="", max_length=300)
     app_package: str = Field(default="", max_length=300)
 

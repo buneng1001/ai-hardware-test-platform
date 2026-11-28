@@ -62,6 +62,7 @@ def _output(batch: dict) -> dict:
     return {
         "risks": items,
         "additional_verifications": [],
+        "verified_strengths": [],
         "regression_recommendations": [],
         "stage_recommendation": {
             "suggestion": "建议暂缓",

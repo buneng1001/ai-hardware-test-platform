@@ -203,13 +203,14 @@ def test_fact_report_combines_snapshots_marks_conflicts_and_downloads(client):
     text = client.get(f"/api/fact-reports/{report['id']}.txt").text
     markup = client.get(f"/api/fact-reports/{report['id']}.html").text
     assert "结果不一致" in text
-    assert [
-        text.index(title) for title in ("测试基本信息", "总体结论与通过率", "模块汇总", "模块明细", "AI 分析", "附录")
-    ] == sorted(
-        text.index(title) for title in ("测试基本信息", "总体结论与通过率", "模块汇总", "模块明细", "AI 分析", "附录")
+    ordered_sections = ("测试项目总览", "一、软件功能测试", "AI 测试分析", "附录")
+    assert [text.index(title) for title in ordered_sections] == sorted(
+        text.index(title) for title in ordered_sections
     )
-    assert "模块明细" in markup
-    assert markup.index("总体结论与通过率") < markup.index("模块明细")
+    assert "模块详情" not in markup
+    assert markup.index('<section class="report-section" id="overview">') < markup.index(
+        "<section class='report-domain' id='domain-software'>"
+    ) < markup.index('<section class="report-section report-ai-section" id="ai">')
     assert (
         client.put(
             f"/api/manual-test-result-batches/{batch['id']}",

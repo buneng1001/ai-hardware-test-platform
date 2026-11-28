@@ -35,6 +35,7 @@ function getProductFeatureTags(
   if (profile.buzzer) tags.push("蜂鸣器");
   if (profile.platform === "web") tags.push("Web 平台");
   if (profile.platform === "app") tags.push("App 平台");
+  if (profile.platform === "hardware_software") tags.push("硬件 + 软件");
   if (profile.interfaces?.trim())
     tags.push(`接口：${profile.interfaces.trim()}`);
   return tags;
@@ -487,6 +488,7 @@ export function V020ProjectsScreen({
                 value={productName}
               />
             </label>
+            <ProductProfileFields profile={profile} onChange={setProfile} />{" "}
             <label>
               项目说明
               <input
@@ -497,7 +499,6 @@ export function V020ProjectsScreen({
                 value={description}
               />
             </label>
-            <ProductProfileFields profile={profile} onChange={setProfile} />{" "}
             <div className="prototype-actions">
               <button
                 className="prototype-secondary"

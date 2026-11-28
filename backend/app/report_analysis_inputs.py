@@ -30,6 +30,21 @@ def analysis_input(snapshot: dict[str, object]) -> tuple[dict[str, object], set[
     }
     if execution_context:
         refs.add("execution_context")
+    project_context = {
+        key: basic[key]
+        for key in (
+            "project_name",
+            "product_name",
+            "project_description",
+            "product_version",
+            "product_version_name",
+            "product_version_description",
+            "version_ai_context",
+        )
+        if str(basic.get(key) or "").strip()
+    }
+    if project_context:
+        refs.add("project_context")
     for module_index, module in enumerate(snapshot["modules"]):
         module_ref = f"module:{module_index}"
         refs.add(module_ref)
@@ -40,11 +55,22 @@ def analysis_input(snapshot: dict[str, object]) -> tuple[dict[str, object], set[
             records.append(
                 {
                     "ref": record_ref,
+                    "module": module["name"],
                     "case_number": record["case_number"],
                     "title": record["title"],
+                    "test_item": record.get("test_item", ""),
+                    "test_type": record.get("test_type", ""),
+                    "case_type": record.get("case_type", ""),
+                    "priority": record.get("priority", ""),
+                    "test_environment": record.get("test_environment", ""),
+                    "preconditions": record.get("preconditions", ""),
+                    "input": record.get("input", ""),
+                    "expected_result": record.get("expected_result", ""),
+                    "source_filename": record.get("source_filename", ""),
                     "source": record["source"],
                     "status": record["status"],
                     "message": record["message"],
+                    "result_consistency": record.get("result_consistency", ""),
                 }
             )
         modules.append(
@@ -68,6 +94,7 @@ def analysis_input(snapshot: dict[str, object]) -> tuple[dict[str, object], set[
         history.append({"ref": ref, **item})
     return {
         "historical_reports": history,
+        "project_context": project_context,
         "stage_progress": snapshot["stage_progress"],
         "scope_overview": snapshot["scope_overview"],
         "execution_context": execution_context,
@@ -91,6 +118,12 @@ def source_catalog_context(
         (version_id,),
     )
     groups = defaultdict(lambda: {"defined_count": 0, "matching_report_number_count": 0, "other_title_examples": []})
+    source_files = list(dict.fromkeys(
+        str(record.get("source_filename") or "").strip()
+        for module in data.get("modules", [])
+        for record in module.get("records", [])
+        if str(record.get("source_filename") or "").strip()
+    ))
     total = 0
     matched = 0
     for row in rows:
@@ -107,6 +140,7 @@ def source_catalog_context(
     ordered = sorted(groups.items(), key=lambda pair: (not pair[1]["matching_report_number_count"], pair[0]))
     return {
         "defined_count": total,
+        "source_files": source_files,
         "matching_report_number_count": matched,
         "group_count": len(groups),
         "omitted_group_count": max(0, len(groups) - 60),

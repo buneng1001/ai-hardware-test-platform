@@ -104,13 +104,16 @@ test("冻结版固定样例贯通用例、数据、测试组、执行、人工�
     .getAllByRole("heading", { level: 2 })
     .map((item) => item.textContent);
   expect(headings.slice(0, 6)).toEqual([
-    "测试基本信息",
-    "总体结论与通过率",
-    "模块汇总",
-    "未通过用例",
-    "阻塞与未执行",
-    "执行方式通过率",
+    "测试项目总览",
+    "一、软件功能测试",
+    "二、通信与外设测试",
+    "三、稳定性与异常场景测试",
+    "四、固件与系统专项",
+    "AI 测试分析",
   ]);
+  expect(
+    within(reportDialog).queryByRole("heading", { name: "已使用附件" }),
+  ).toBeNull();
   expect(
     within(reportDialog).getByRole("link", { name: "下载 HTML 报告" }),
   ).toBeVisible();

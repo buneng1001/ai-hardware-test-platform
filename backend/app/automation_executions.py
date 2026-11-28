@@ -28,11 +28,18 @@ def _now() -> str:
 def _automation_cases(connection: sqlite3.Connection, group_id: int) -> list[sqlite3.Row]:
     return connection.execute(
         """
-        SELECT item.position, automation.*, source.case_number AS source_case_number,
-               source.module AS source_module, source.test_item AS source_test_item
+        SELECT item.position, automation.*, source.id AS source_test_case_id,
+               source.case_number AS source_case_number, source.module AS source_module,
+               source.test_item AS source_test_item, source.import_record_id AS source_import_record_id,
+               source.priority AS source_priority, source.preconditions AS source_preconditions,
+               source.test_type AS source_test_type, 'automation' AS source_case_type,
+               source.pre_test_notes AS source_pre_test_notes,
+               source.planned_execution_time AS source_planned_execution_time,
+               source_import.source_filename AS source_filename
         FROM test_group_automation_cases item
         JOIN automation_test_cases automation ON automation.id = item.automation_test_case_id
         JOIN source_test_cases source ON source.id = automation.source_test_case_id
+        LEFT JOIN source_test_case_imports source_import ON source_import.id = source.import_record_id
         WHERE item.test_group_id = ? ORDER BY item.position
         """,
         (group_id,),
@@ -158,14 +165,23 @@ def _case_outcome(case: sqlite3.Row, packages: list[dict[str, object]]) -> tuple
 def _case_snapshot(case: sqlite3.Row, packages: list[dict[str, object]]) -> dict[str, object]:
     return {
         "automation_test_case_id": case["id"],
+        "source_test_case_id": case["source_test_case_id"],
+        "source_import_record_id": case["source_import_record_id"],
+        "source_filename": case["source_filename"],
         "case_number": case["case_number"],
         "source_case_number": case["source_case_number"],
         "module": case["source_module"],
         "test_item": case["source_test_item"],
         "title": case["title"],
+        "priority": case["source_priority"],
+        "preconditions": case["source_preconditions"],
         "input": case["input"],
         "steps": case["steps"],
         "expected_result": case["expected_result"],
+        "test_type": case["source_test_type"],
+        "case_type": case["source_case_type"],
+        "pre_test_notes": case["source_pre_test_notes"],
+        "planned_execution_time": case["source_planned_execution_time"],
         "validation_status": case["validation_status"],
         "data_packages": packages,
     }

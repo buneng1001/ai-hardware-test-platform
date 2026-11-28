@@ -278,7 +278,7 @@ test("后台报告通知会打开所属项目报告预览并定位 AI 分析章�
   });
   expect(dialog).toBeVisible();
   expect(
-    within(dialog).getByRole("heading", { name: "AI 区域状态" }),
+    within(dialog).getByRole("heading", { name: "AI 测试分析" }),
   ).toBeVisible();
   await waitFor(() =>
     expect(scrollIntoView).toHaveBeenCalledWith({

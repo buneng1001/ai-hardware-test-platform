@@ -40,6 +40,7 @@ from app.report_analysis_contract import (
     missing_simulation_analysis,
     normalize_report_output,
     report_system_prompt,
+    synthesize_overall_evaluation,
 )
 from app.report_analysis_inputs import (
     analysis_input as _analysis_input,
@@ -102,10 +103,20 @@ def _from_row(row: sqlite3.Row) -> ReportAnalysis:
     if row["status"] == "pending":
         return ReportAnalysis(status="pending", message="AI 分析正在运行", output=None, **common)
     if row["status"] == "completed":
+        output = ReportAnalysisOutput.model_validate_json(row["output"])
+        input_snapshot = value("input_snapshot")
+        if input_snapshot:
+            try:
+                analysis_input = json.loads(input_snapshot)
+                if isinstance(analysis_input, dict):
+                    # 兼容已保存的旧分析：只用持久化事实快照重新归纳展示字段，不重新调用模型。
+                    output = synthesize_overall_evaluation(output, analysis_input)
+            except (TypeError, ValueError, json.JSONDecodeError):
+                pass
         return ReportAnalysis(
             status="completed",
             message="AI 分析已完成",
-            output=ReportAnalysisOutput.model_validate_json(row["output"]),
+            output=output,
             **common,
         )
     return ReportAnalysis(
@@ -447,12 +458,19 @@ def _report_analysis_input(connection: sqlite3.Connection, report_id: int) -> tu
         profile = None
     analysis_input["product_profile"] = profile
     analysis_input["version_ai_context"] = row["ai_context"] or ""
+    project_context = analysis_input.get("project_context")
+    if not isinstance(project_context, dict):
+        project_context = {}
+    project_context["version_ai_context"] = analysis_input["version_ai_context"]
+    analysis_input["project_context"] = project_context
     analysis_input["source_catalog"] = source_catalog_context(connection, row["product_version_id"], analysis_input)
     valid_refs.add("source_catalog")
     if profile:
         valid_refs.add("product_profile")
     if analysis_input["version_ai_context"]:
         valid_refs.add("version_ai_context")
+    if project_context:
+        valid_refs.add("project_context")
     return analysis_input, valid_refs, int(row["project_id"])
 
 
@@ -546,7 +564,10 @@ def _perform_analysis(
             connection,
             report_id,
             analysis_input,
-            output=build_mock_analysis(analysis_input),
+            output=synthesize_overall_evaluation(
+                build_mock_analysis(analysis_input),
+                analysis_input,
+            ),
             error=None,
             **save_options,
         )
@@ -592,6 +613,7 @@ def _perform_analysis(
         if lease.cancel_requested():
             raise AiInvocationCancelled("报告 AI 分析已取消")
         set_phase(lease.invocation_id, "aggregate_validation")
+        output = synthesize_overall_evaluation(output, analysis_input)
         if missing_simulation_analysis(output, analysis_input):
             raise SiliconFlowError(
                 ModelErrorKind.INVALID_RESPONSE,

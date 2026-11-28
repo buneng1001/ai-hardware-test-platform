@@ -6,11 +6,28 @@ export type FactReportSnapshotRecord = {
   title: string;
   module: string;
   test_item: string;
+  priority?: string;
+  preconditions?: string;
+  input?: string;
+  steps?: string;
+  expected_result?: string;
+  test_type?: string;
+  case_type?: string;
   source: string;
   status: string;
   message: string;
+  notes?: string;
   executed_at: string | null;
   result_consistency?: string;
+  source_test_case_id?: number | null;
+  source_import_record_id?: number | null;
+  source_filename?: string;
+  test_environment?: string;
+  pre_test_notes?: string;
+  planned_execution_time?: string;
+  data_packages?: Array<{ id?: number; name?: string; filename?: string }>;
+  execution_started_at?: string | null;
+  execution_completed_at?: string | null;
 };
 
 export type HistoricalReportSnapshot = {
@@ -34,12 +51,42 @@ export type HistoricalReportOption = {
   overall: PassRateBlock;
 };
 
+export type FactReportTestItem = {
+  number: string;
+  name: string;
+  conclusion: string;
+  consistency_note?: string;
+  environment: string;
+  technical_requirements: string;
+  trial_period: string;
+  preparation: string;
+  records: FactReportSnapshotRecord[];
+};
+
+export type FactReportDomainSection = {
+  key: string;
+  number: string;
+  numeral: string;
+  name: string;
+  modules: Array<{
+    number: string;
+    name: string;
+    items: FactReportTestItem[];
+  }>;
+};
+
 export type FactReportSnapshot = {
   historical_reports?: HistoricalReportSnapshot[];
+  /** 纯硬件使用参考领域；Web、App、软硬件项目沿用来源模块与测试项目层级。 */
+  report_sections?: FactReportDomainSection[];
   basic_information: {
     project_name: string;
     product_name: string;
     product_version: string;
+    product_version_name?: string;
+    project_description?: string;
+    product_version_description?: string;
+    version_ai_context?: string;
     test_group: string;
     generated_at: string;
     contains: string;
@@ -65,7 +112,7 @@ export type FactReportSnapshot = {
       buzzer: boolean;
       interfaces: string;
       test_environment: string;
-      platform: "none" | "web" | "app";
+      platform: "none" | "web" | "app" | "hardware_software";
       web_url: string;
       app_package: string;
     } | null;
@@ -193,6 +240,13 @@ export type ReportAnalysis = {
       content: string;
       evidence_refs: string[];
     };
+    verified_strengths?: { content: string; evidence_refs: string[] }[];
+    quality_status?: "met" | "conditional" | "not_met" | "undetermined" | null;
+    overall_evaluation?: {
+      main_issues: { content: string; evidence_refs: string[] }[];
+      quality_risks: { content: string; evidence_refs: string[] }[];
+      next_steps: { content: string; evidence_refs: string[] }[];
+    } | null;
   } | null;
   error?: AiErrorDetail | null;
   run_id?: number | null;

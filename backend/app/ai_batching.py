@@ -96,6 +96,7 @@ def semantic_batches(analysis_input: dict[str, Any], config: BatchConfig) -> lis
         key: analysis_input[key]
         for key in (
             "version_ai_context",
+            "project_context",
             "product_profile",
             "scope_overview",
             "execution_context",
@@ -195,7 +196,7 @@ def _refs_for(batch: dict[str, Any]) -> list[str]:
     refs = ["stage_progress"]
     refs.extend(
         key
-        for key in ("scope_overview", "execution_context", "product_profile", "version_ai_context", "source_catalog")
+        for key in ("scope_overview", "execution_context", "product_profile", "project_context", "version_ai_context", "source_catalog")
         if batch.get(key)
     )
     for module in batch.get("modules", []):

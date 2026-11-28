@@ -1,17 +1,18 @@
-import { useEffect, useState } from "react";
+import { Fragment, useEffect } from "react";
 
 import { Status } from "./V020PrototypeShared";
 import { V020ReportAnalysisSection } from "./V020ReportAnalysisSection";
-import { V020ReportAttachmentSection } from "./V020ReportAttachmentSection";
 import "./V020ReportPreviewDialog.css";
 import type {
   FactReport,
-  ReportAttachmentCleanupImpact,
+  FactReportDomainSection,
+  FactReportSnapshotRecord,
+  FactReportTestItem,
 } from "./factReportsApi";
 
 const statusLabels: Record<string, string> = {
   passed: "通过",
-  failed: "失败",
+  failed: "不通过",
   blocked: "阻塞",
   not_executed: "未执行",
 };
@@ -22,7 +23,304 @@ const lifecycleLabels: Record<string, string> = {
   superseded: "已覆盖",
 };
 
-/** 冻结版报告预览：按固定顺序展示事实报告，并内嵌真实 HTML 与下载入口。 */
+function formatDateTime(value: string | null | undefined) {
+  return value ? value.slice(0, 16).replace("T", " ") : "未记录";
+}
+
+function statusTone(status: string): "good" | "warn" | "normal" {
+  if (status === "passed" || status === "通过") return "good";
+  if (status === "failed" || status === "不通过") return "warn";
+  return "normal";
+}
+
+function actualResult(record: FactReportSnapshotRecord) {
+  if (
+    record.status === "not_executed" &&
+    (!record.message || record.message === "未填写补充说明")
+  ) {
+    return "本次未执行";
+  }
+  return record.message || "未记录实际结果";
+}
+
+function recordNotes(record: FactReportSnapshotRecord) {
+  return [record.notes, record.result_consistency]
+    .map((item) => item?.trim())
+    .filter(Boolean)
+    .join("；");
+}
+
+function itemAnchor(number: string) {
+  return "rpt-item-" + number.replace(/[^0-9a-zA-Z-]/g, "-");
+}
+
+function moduleAnchor(domain: FactReportDomainSection, number: string) {
+  return "rpt-module-" + domain.key + "-" + number.replace(/[^0-9a-zA-Z-]/g, "-");
+}
+
+function ReportResultRow({ record }: { record: FactReportSnapshotRecord }) {
+  const conditions = [
+    ["前置条件", record.preconditions],
+    ["输入数据", record.input],
+    ["测试步骤", record.steps],
+    ["预期结果", record.expected_result],
+  ].filter((item): item is [string, string] => Boolean(item[1]?.trim()));
+  const notes = recordNotes(record);
+
+  return (
+    <tr>
+      <td>
+        <strong>{record.title || "未命名测试项目"}</strong>
+        <small>
+          {record.source || "执行方式未记录"}
+          {record.case_number ? " · 用例编号 " + record.case_number : ""}
+        </small>
+        {conditions.length ? (
+          <dl className="prototype-report-condition-list">
+            {conditions.map(([label, value]) => (
+              <div key={label}>
+                <dt>{label}</dt>
+                <dd>{value}</dd>
+              </div>
+            ))}
+          </dl>
+        ) : (
+          <p className="prototype-report-empty">未提供详细试验条件。</p>
+        )}
+      </td>
+      <td>
+        <Status tone={statusTone(record.status)}>
+          {statusLabels[record.status] ?? record.status}
+        </Status>
+        <p>{actualResult(record)}</p>
+      </td>
+      <td>{notes || "—"}</td>
+    </tr>
+  );
+}
+
+function ReportItem({ item }: { item: FactReportTestItem }) {
+  return (
+    <section className="prototype-report-test-item" id={itemAnchor(item.number)}>
+      <h4>{item.number} {item.name}</h4>
+      <dl className="prototype-report-item-meta">
+        <div>
+          <dt>a) 实际测试环境</dt>
+          <dd>{item.environment || "未记录"}</dd>
+        </div>
+        <div>
+          <dt>b) 技术条件及要求</dt>
+          <dd>{item.technical_requirements || "未记录"}</dd>
+        </div>
+        <div>
+          <dt>c) 试验起止时间</dt>
+          <dd>{item.trial_period || "未记录"}</dd>
+        </div>
+        <div>
+          <dt>d) 试验准备</dt>
+          <dd>{item.preparation || "未记录"}</dd>
+        </div>
+      </dl>
+      <h5>e) 测试结果</h5>
+      <div className="prototype-report-detail-table-wrap">
+        <table className="prototype-table prototype-report-result-table">
+          <thead>
+            <tr>
+              <th>试验条件</th>
+              <th>试验结果</th>
+              <th>备注</th>
+            </tr>
+          </thead>
+          <tbody>
+            {item.records.length ? (
+              item.records.map((record, index) => (
+                <ReportResultRow
+                  key={(record.case_number || "case") + "-" + record.source + "-" + index}
+                  record={record}
+                />
+              ))
+            ) : (
+              <tr>
+                <td>未记录</td>
+                <td>未记录实际结果</td>
+                <td>—</td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+      <p className="prototype-report-item-conclusion">
+        f) 测试结论：
+        <Status tone={statusTone(item.conclusion)}>{item.conclusion}</Status>
+      </p>
+      {item.consistency_note && (
+        <p className="prototype-report-consistency-note">{item.consistency_note}</p>
+      )}
+    </section>
+  );
+}
+
+function ReportOverview({ sections }: { sections: FactReportDomainSection[] }) {
+  return (
+    <section
+      aria-labelledby="rpt-overview"
+      className="prototype-report-overview"
+    >
+      <h2 id="rpt-overview">测试项目总览</h2>
+      <p className="prototype-report-overview-hint">
+        按项目原有测试领域浏览。展开目录后，可点击模块或测试项目直接跳转到报告正文。
+      </p>
+      <div className="prototype-report-overview-domains">
+        {sections.map((domain) => {
+          const items = domain.modules.flatMap((module) => module.items);
+          const passed = items.filter((item) => item.conclusion === "通过").length;
+          const failed = items.filter((item) => item.conclusion === "不通过").length;
+          const pending = items.length - passed - failed;
+          const summary = [
+            passed > 0 ? `通过 ${passed}` : "",
+            failed > 0 ? `不通过 ${failed}` : "",
+            pending > 0 ? `待处理 ${pending}` : "",
+          ].filter(Boolean).join(" · ");
+
+          return (
+            <details
+              className="prototype-report-overview-domain"
+              key={domain.key}
+            >
+              <summary>
+                <span className="prototype-report-overview-domain-name">
+                  {domain.numeral}、{domain.name}
+                </span>
+                <span className="prototype-report-overview-count">
+                  {items.length} 项
+                </span>
+                <span className="prototype-report-overview-stats">
+                  {summary || "暂无测试项目"}
+                </span>
+              </summary>
+              <div className="prototype-report-overview-content">
+                {domain.modules.map((module) => (
+                  <section
+                    className="prototype-report-overview-module"
+                    key={module.number}
+                  >
+                    <h3>
+                      <a href={`#${moduleAnchor(domain, module.number)}`}>
+                        {module.number} {module.name}
+                      </a>
+                    </h3>
+                    <ul>
+                      {module.items.map((item) => (
+                        <li key={item.number}>
+                          <a href={`#${itemAnchor(item.number)}`}>
+                            <span>{item.number} {item.name}</span>
+                          </a>
+                          <Status tone={statusTone(item.conclusion)}>
+                            {item.conclusion}
+                          </Status>
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                ))}              </div>
+            </details>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+function ReportDomains({ sections }: { sections: FactReportDomainSection[] }) {  return (
+    <>
+      {sections.map((domain) => (
+        <section
+          aria-labelledby={"rpt-domain-heading-" + domain.key}
+          className="prototype-report-domain"
+          id={"rpt-domain-" + domain.key}
+          key={domain.key}
+        >
+          <h2 id={"rpt-domain-heading-" + domain.key}>
+            {domain.numeral}、{domain.name}
+          </h2>
+          {domain.modules.length === 0 && (
+            <p className="prototype-report-domain-empty">
+              当前来源中没有归入该领域的测试项目。
+            </p>
+          )}
+          {domain.modules.map((module) => (
+            <section
+              className="prototype-report-module-section"
+              id={moduleAnchor(domain, module.number)}
+              key={module.number}
+            >
+              <h3>{module.number} {module.name}</h3>
+              {module.items.map((item) => (
+                <ReportItem key={item.number} item={item} />
+              ))}
+            </section>
+          ))}
+        </section>
+      ))}
+    </>
+  );
+}
+
+function formatPercent(rate: number | null | undefined) {
+  if (rate === null || rate === undefined) return "未记录";
+  return `${Number.isInteger(rate) ? rate : rate.toFixed(1)}%`;
+}
+
+function ReportHistoryComparison({
+  reports,
+}: {
+  reports: NonNullable<FactReport["snapshot"]["historical_reports"]>;
+}) {
+  if (reports.length === 0) return null;
+
+  return (
+    <section
+      aria-labelledby="rpt-history"
+      className="prototype-report-history-comparison"
+    >
+      <h2 id="rpt-history">历史最终报告对照（不计入当前版本统计）</h2>
+      <div className="prototype-report-history-cards">
+        {reports.map((item) => {
+          const scope = item.statistics_snapshot.scope_overview;
+          const overall = item.statistics_snapshot.pass_rate.overall;
+          return (
+            <article key={item.report_id}>
+              <header>
+                <div>
+                  <h3><span>{item.product_version}</span> · <span>{item.test_group}</span></h3>
+                  <small>历史报告 #{item.report_id}</small>
+                </div>
+                <strong>{formatPercent(overall.rate)}</strong>
+              </header>
+              <div className="prototype-report-history-stats">
+                <div>
+                  <span>纳入用例</span>
+                  <strong>{scope.original_case_count}</strong>
+                </div>
+                <div>
+                  <span>测试模块</span>
+                  <strong>{scope.module_count}</strong>
+                </div>
+                <div>
+                  <span>通过 / 失败</span>
+                  <strong>{overall.passed} / {overall.failed}</strong>
+                </div>
+              </div>
+              <p>阶段结论：{item.statistics_snapshot.stage_progress.conclusion || "未记录"}</p>
+              <small>生成时间：{formatDateTime(item.generated_at)}</small>
+            </article>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+/** 最终报告以原始项目结构为基准：四大领域、三级目录、逐项 a-f 结构和独立 AI 分析。 */
 export function V020ReportPreviewDialog({
   report,
   groupName,
@@ -34,10 +332,6 @@ export function V020ReportPreviewDialog({
   onCheckRepeat,
   onRefreshAnalysis,
   onCancelAnalysis,
-  cleanupImpact,
-  onPrepareCleanup,
-  onCancelCleanup,
-  onConfirmCleanup,
   focusAiSection = false,
 }: {
   report: FactReport;
@@ -59,19 +353,12 @@ export function V020ReportPreviewDialog({
   }>;
   onRefreshAnalysis: () => Promise<void>;
   onCancelAnalysis: () => Promise<string>;
-  cleanupImpact: ReportAttachmentCleanupImpact | null;
-  onPrepareCleanup: () => void;
-  onCancelCleanup: () => void;
-  onConfirmCleanup: () => void;
   focusAiSection?: boolean;
 }) {
   const snapshot = report.snapshot;
-  const [failedExpanded, setFailedExpanded] = useState(false);
-  const [blockedExpanded, setBlockedExpanded] = useState(false);
-  const blockedAndUnexecuted = [
-    ...snapshot.issues.blocked,
-    ...snapshot.issues.not_executed,
-  ];
+  const basic = snapshot.basic_information;
+  const reportSections = snapshot.report_sections ?? [];
+
   useEffect(() => {
     if (!focusAiSection) return;
     let timer: number | undefined;
@@ -97,7 +384,7 @@ export function V020ReportPreviewDialog({
         className="prototype-report-html"
         role="dialog"
         aria-modal="true"
-        aria-label={`报告 #${report.id} HTML 预览`}
+        aria-label={"报告 #" + report.id + " HTML 预览"}
       >
         <div className="prototype-report-preview-toolbar">
           <button
@@ -109,9 +396,7 @@ export function V020ReportPreviewDialog({
             ← 返回报告列表
           </button>
           <span>
-            HTML 报告预览 · 报告 #{report.id} ·{" "}
-            {lifecycleLabels[report.lifecycle_status] ??
-              report.lifecycle_status}
+            最终测试报告 · {groupName} · {lifecycleLabels[report.lifecycle_status]}
           </span>
           <button
             className="prototype-report-close"
@@ -122,65 +407,43 @@ export function V020ReportPreviewDialog({
             ×
           </button>
         </div>
+
         <details className="prototype-report-toc">
-          <summary>目录</summary>
+          <summary>报告目录</summary>
           <ol>
-            <li>
-              <a href="#rpt-basic">一、测试基本信息</a>
-            </li>
-            {snapshot.basic_information.product_profile && (
-              <li>
-                <a href="#rpt-profile">产品形态与测试环境</a>
+            <li><a href="#rpt-overview">测试项目总览</a></li>
+            {reportSections.map((domain) => (
+              <li key={domain.key}>
+                <a href={"#rpt-domain-" + domain.key}>
+                  {domain.numeral}、{domain.name}
+                </a>
               </li>
-            )}
-            <li>
-              <a href="#rpt-overview">二、总体结论与通过率</a>
-            </li>
-            <li>
-              <a href="#rpt-modules">三、模块汇总</a>
-            </li>
-            <li>
-              <a href="#rpt-failed">四、未通过用例</a>
-            </li>
-            <li>
-              <a href="#rpt-blocked">五、阻塞与未执行</a>
-            </li>
-            <li>
-              <a href="#rpt-methods">六、执行方式通过率</a>
-            </li>
-            <li>
-              <a href="#rpt-details">七、模块详情</a>
-            </li>
-            <li>
-              <a href="#rpt-ai">八、AI 分析</a>
-            </li>
-            <li>
-              <a href="#rpt-attachments">九、附件</a>
-            </li>
-            <li>
-              <a href="#rpt-appendix">附录：跨模块问题</a>
-            </li>
+            ))}
+            {snapshot.historical_reports?.length ? (
+              <li><a href="#rpt-history">历史最终报告对照</a></li>
+            ) : null}
+            <li><a href="#rpt-ai">AI 测试分析</a></li>
           </ol>
         </details>
-        <article className="prototype-report-document">
+
+        <article className="prototype-report-document prototype-report-document--classic">
           <header>
             <div>
-              <span className="prototype-kicker">IRIS TEST REPORT</span>
+              <span className="prototype-kicker">ORIGIN FOUNDRY · TEST REPORT</span>
               <h1>
-                <span>{groupName}</span>
+                <span>{basic.project_name || groupName}</span>
                 <span>最终测试报告</span>
               </h1>
-              <p>
-                {snapshot.basic_information.project_name} ·{" "}
-                {snapshot.basic_information.product_name} ·{" "}
-                {snapshot.basic_information.product_version} · 生成时间{" "}
-                {snapshot.basic_information.generated_at.slice(0, 16)}
+              <p>{basic.product_name} · {basic.product_version} · {groupName}</p>
+              <p className="prototype-report-generated-at">
+                数据来源：{basic.contains || "未记录"}
+              </p>
+              <p className="prototype-report-generated-at">
+                报告生成时间：{formatDateTime(basic.generated_at)}
               </p>
             </div>
-            <span className="prototype-report-verdict">
-              {snapshot.stage_progress.conclusion}
-            </span>
           </header>
+
           {snapshot.warnings.map((warning) => (
             <p className="prototype-inline-note" key={warning} role="status">
               {warning}
@@ -194,327 +457,9 @@ export function V020ReportPreviewDialog({
             </p>
           )}
 
-          <section>
-            <h2 id="rpt-basic">测试基本信息</h2>
-            <p>
-              数据来源：{snapshot.basic_information.contains} · 自动化执行：
-              {snapshot.basic_information.automation_execution
-                ? ` #${snapshot.basic_information.automation_execution.execution_number}`
-                : " 无"}
-              {" · "}人工批次：
-              {snapshot.basic_information.manual_batches.length > 0
-                ? snapshot.basic_information.manual_batches
-                    .map((item) => `#${item.batch_number}`)
-                    .join("、")
-                : " 无"}
-            </p>
-          </section>
-
-          {!!snapshot.historical_reports?.length && (
-            <section>
-              <h2>历史最终报告对照（不计入当前版本统计）</h2>
-              <div className="prototype-table-wrap">
-                <table className="prototype-table">
-                  <thead>
-                    <tr>
-                      <th>报告编号</th>
-                      <th>产品版本</th>
-                      <th>测试组</th>
-                      <th>生成时间</th>
-                      <th>独立通过率</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {snapshot.historical_reports.map((item) => (
-                      <tr
-                        id={`rpt-history-report-${item.report_id}`}
-                        key={item.report_id}
-                      >
-                        <td>#{item.report_id}</td>
-                        <td>{item.product_version}</td>
-                        <td>{item.test_group}</td>
-                        <td>
-                          {item.generated_at.slice(0, 16).replace("T", " ")}
-                        </td>
-                        <td>
-                          {item.statistics_snapshot.pass_rate.overall.rate ===
-                          null
-                            ? "无可统计结果"
-                            : `${item.statistics_snapshot.pass_rate.overall.rate}%`}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </section>
-          )}
-
-          {snapshot.basic_information.product_profile && (
-            <section>
-              <h2 id="rpt-profile">产品形态与测试环境</h2>
-              <p>
-                实体按键{" "}
-                {snapshot.basic_information.product_profile.physical_keys} 个 ·
-                指示灯{" "}
-                {snapshot.basic_information.product_profile.indicator_lights} 个
-                · 摄像头 {snapshot.basic_information.product_profile.cameras} 个
-                · 麦克风
-                {snapshot.basic_information.product_profile.microphone
-                  ? "有"
-                  : "无"}
-                · 提示音
-                {snapshot.basic_information.product_profile.buzzer
-                  ? "有"
-                  : "无"}
-              </p>
-              {snapshot.basic_information.product_profile.interfaces && (
-                <p>
-                  通信接口：
-                  {snapshot.basic_information.product_profile.interfaces}
-                </p>
-              )}
-              <p>
-                测试环境：
-                {snapshot.basic_information.product_profile.test_environment}
-              </p>
-              <p>
-                测试平台：
-                {snapshot.basic_information.product_profile.platform === "web"
-                  ? `网页 / 后台（${snapshot.basic_information.product_profile.web_url || "未填网址"}）`
-                  : snapshot.basic_information.product_profile.platform ===
-                      "app"
-                    ? `手机 App（${snapshot.basic_information.product_profile.app_package || "未填安装包"}）`
-                    : "无（纯硬件）"}
-              </p>
-            </section>
-          )}
-
-          <section>
-            <h2 id="rpt-overview">总体结论与通过率</h2>
-            <p>
-              总体通过率：
-              <strong>
-                {snapshot.pass_rate.overall.rate === null
-                  ? "无可统计结果"
-                  : `${snapshot.pass_rate.overall.rate}%`}
-              </strong>
-              （通过 {snapshot.pass_rate.overall.passed} / 已测{" "}
-              {snapshot.pass_rate.overall.tested}，共{" "}
-              {snapshot.pass_rate.overall.total} 条，未执行{" "}
-              {snapshot.pass_rate.overall.not_executed} 条）
-            </p>
-            <h3>{snapshot.stage_progress.conclusion}</h3>
-            <ul>
-              {snapshot.stage_progress.basis.map((item) => (
-                <li key={item}>{item}</li>
-              ))}
-            </ul>
-          </section>
-
-          <section>
-            <h2 id="rpt-modules">模块汇总</h2>
-            <div className="prototype-table-wrap">
-              <table className="prototype-table">
-                <thead>
-                  <tr>
-                    <th>编号</th>
-                    <th>模块</th>
-                    <th>用例数</th>
-                    <th>通过</th>
-                    <th>失败</th>
-                    <th>阻塞</th>
-                    <th>未执行</th>
-                    <th>通过率</th>
-                    <th>结论</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {snapshot.module_summary.map((module, index) => (
-                    <tr key={module.name}>
-                      <td>{index + 1}</td>
-                      <td>{module.name}</td>
-                      <td>
-                        {Object.values(module.counts).reduce(
-                          (total, value) => total + value,
-                          0,
-                        )}
-                      </td>
-                      <td>{module.counts.passed ?? 0}</td>
-                      <td>{module.counts.failed ?? 0}</td>
-                      <td>{module.counts.blocked ?? 0}</td>
-                      <td>{module.counts.not_executed ?? 0}</td>
-                      <td>
-                        {module.pass_rate.rate === null
-                          ? "—"
-                          : `${module.pass_rate.rate}%`}
-                      </td>
-                      <td>{module.conclusion}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </section>
-
-          <section
-            aria-labelledby="rpt-failed"
-            className="prototype-report-collapsible"
-          >
-            <div className="prototype-report-collapsible-head">
-              <h2 id="rpt-failed">未通过用例</h2>
-              <span className="prototype-report-item-count">
-                {snapshot.issues.failed.length} 条
-              </span>
-              {snapshot.issues.failed.length > 0 && (
-                <button
-                  aria-controls="rpt-failed-items"
-                  aria-expanded={failedExpanded}
-                  aria-label={
-                    failedExpanded ? "收起未通过用例明细" : "展开未通过用例明细"
-                  }
-                  className="prototype-secondary prototype-report-collapse-toggle"
-                  onClick={() => setFailedExpanded((value) => !value)}
-                  type="button"
-                >
-                  {failedExpanded ? "收起明细" : "展开明细"}
-                </button>
-              )}
-            </div>
-            {snapshot.issues.failed.length === 0 ? (
-              <p>没有未通过用例。</p>
-            ) : (
-              <div
-                className="prototype-report-collapsible-content"
-                hidden={!failedExpanded}
-                id="rpt-failed-items"
-              >
-                <ul className="prototype-report-fact-grid">
-                  {snapshot.issues.failed.map((item) => (
-                    <li key={`${item.case_number}-${item.source}`}>
-                      <strong className="prototype-report-case-number">
-                        {item.case_number}
-                      </strong>{" "}
-                      {item.title}（{item.module}）：{item.actual_result}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-          </section>
-
-          <section
-            aria-labelledby="rpt-blocked"
-            className="prototype-report-collapsible"
-          >
-            <div className="prototype-report-collapsible-head">
-              <h2 id="rpt-blocked">阻塞与未执行</h2>
-              <span className="prototype-report-item-count">
-                {blockedAndUnexecuted.length} 条
-              </span>
-              {blockedAndUnexecuted.length > 0 && (
-                <button
-                  aria-controls="rpt-blocked-items"
-                  aria-expanded={blockedExpanded}
-                  aria-label={
-                    blockedExpanded
-                      ? "收起阻塞与未执行明细"
-                      : "展开阻塞与未执行明细"
-                  }
-                  className="prototype-secondary prototype-report-collapse-toggle"
-                  onClick={() => setBlockedExpanded((value) => !value)}
-                  type="button"
-                >
-                  {blockedExpanded ? "收起明细" : "展开明细"}
-                </button>
-              )}
-            </div>
-            <p className="prototype-report-collapsible-summary">
-              阻塞 {snapshot.issues.blocked.length} 条 · 未执行{" "}
-              {snapshot.issues.not_executed.length} 条
-            </p>
-            {blockedAndUnexecuted.length > 0 && (
-              <div
-                className="prototype-report-collapsible-content"
-                hidden={!blockedExpanded}
-                id="rpt-blocked-items"
-              >
-                <ul className="prototype-report-fact-grid">
-                  {blockedAndUnexecuted.map((item) => (
-                    <li
-                      key={`${item.status}-${item.case_number}-${item.source}`}
-                    >
-                      <strong className="prototype-report-case-number">
-                        {item.case_number}
-                      </strong>{" "}
-                      {item.title}（{statusLabels[item.status] ?? item.status}
-                      ）：
-                      {item.actual_result}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-          </section>
-
-          <section>
-            <h2 id="rpt-methods">执行方式通过率</h2>
-            <ul>
-              <li>
-                自动化：
-                {snapshot.pass_rate.automation.rate === null
-                  ? "无可统计结果"
-                  : `${snapshot.pass_rate.automation.rate}%`}
-                （通过 {snapshot.pass_rate.automation.passed} / 已测{" "}
-                {snapshot.pass_rate.automation.tested}）
-              </li>
-              <li>
-                人工：
-                {snapshot.pass_rate.manual.rate === null
-                  ? "无可统计结果"
-                  : `${snapshot.pass_rate.manual.rate}%`}
-                （通过 {snapshot.pass_rate.manual.passed} / 已测{" "}
-                {snapshot.pass_rate.manual.tested}）
-              </li>
-            </ul>
-          </section>
-          <section>
-            <h2 id="rpt-details">模块详情</h2>
-            {snapshot.modules.map((module, moduleIndex) => (
-              <div
-                className="prototype-report-module"
-                id={`rpt-module-${moduleIndex}`}
-                key={module.name}
-              >
-                <h3>{module.name}</h3>
-                <Status
-                  tone={
-                    module.conclusion === "存在结果不一致" ? "warn" : "good"
-                  }
-                >
-                  {module.conclusion}
-                </Status>
-                <ul className="prototype-report-module-records">
-                  {module.records.map((record, index) => (
-                    <li
-                      id={`rpt-record-${moduleIndex}-${index}`}
-                      key={`${record.case_number}-${record.source}-${index}`}
-                    >
-                      <strong className="prototype-report-case-number">
-                        {record.case_number}
-                      </strong>{" "}
-                      · {record.source} ·{" "}
-                      {statusLabels[record.status] ?? record.status}：
-                      {record.message}
-                      {record.result_consistency && (
-                        <em>（{record.result_consistency}）</em>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ))}
-          </section>
+          <ReportOverview sections={reportSections} />
+          <ReportDomains sections={reportSections} />
+          <ReportHistoryComparison reports={snapshot.historical_reports ?? []} />
 
           <V020ReportAnalysisSection
             busy={busy}
@@ -526,43 +471,16 @@ export function V020ReportPreviewDialog({
             report={report}
           />
 
-          <section>
-            <h2 id="rpt-appendix">附录：跨模块问题</h2>
-            {snapshot.cross_module_issues.length === 0 ? (
-              <p>无跨模块冲突。</p>
-            ) : (
-              <ul>
-                {snapshot.cross_module_issues.map((item, index) => (
-                  <li id={`rpt-cross-issue-${index}`} key={item.case_number}>
-                    <strong className="prototype-report-case-number">
-                      {item.case_number}
-                    </strong>
-                    ：{item.message}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-
-          <V020ReportAttachmentSection
-            busy={busy}
-            cleanupImpact={cleanupImpact}
-            onCancelCleanup={onCancelCleanup}
-            onConfirmCleanup={onConfirmCleanup}
-            onPrepareCleanup={onPrepareCleanup}
-            report={report}
-          />
-
-          <p>
-            <a href={`/api/fact-reports/${report.id}.html`} download>
+          <div className="prototype-report-downloads">
+            <a href={"/api/fact-reports/" + report.id + ".html"} download>
               下载 HTML 报告
-            </a>{" "}
-            ·{" "}
-            <a href={`/api/fact-reports/${report.id}.txt`} download>
+            </a>
+            <a href={"/api/fact-reports/" + report.id + ".txt"} download>
               下载纯文字报告
             </a>
-          </p>
+          </div>
         </article>
+
       </section>
     </div>
   );

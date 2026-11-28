@@ -22,6 +22,22 @@ const lifecycleLabels: Record<string, string> = {
   superseded: "已被新报告覆盖",
 };
 
+function reportAnalysisLabel(report: NonNullable<ReturnType<typeof useV020FactReports>["report"]>) {
+  const status = report.analysis.status;
+  if (status === "not_enabled" || status === "not_configured") return "未启用";
+  if (status === "completed") return "已完成";
+  if (status === "pending") return "进行中";
+  if (status === "cancelled") return "已取消";
+  if (status === "failed" && report.analysis.error?.kind === "output_truncated") {
+    return "未完成：模型返回内容不完整";
+  }
+  if (status === "failed" && report.analysis.error?.kind === "timeout") {
+    return "未完成：模型请求超时";
+  }
+  if (status === "failed") return "未完成";
+  return "待确认";
+}
+
 type SourceChoice = { automation?: number | null; manual?: number[] };
 
 function readSourceChoice(groupId: number): SourceChoice {
@@ -344,9 +360,7 @@ export function V020ReportPanel({
                 </p>
               ))}
               <p className="prototype-muted">
-                {/* 用实时分析状态，快照里的静态标记会一直显示“未配置”。 */}
-                AI 区域状态：{report.analysis.status} ·{" "}
-                {report.analysis.message}
+                AI 分析状态：{reportAnalysisLabel(report)}
               </p>
             </>
           ) : (
@@ -499,17 +513,13 @@ export function V020ReportPanel({
       {view === "preview" && report && (
         <V020ReportPreviewDialog
           busy={reports.busy}
-          cleanupImpact={reports.cleanupImpact}
           groupName={groupName}
           onBack={() => setView("history")}
-          onCancelCleanup={reports.cancelCleanup}
           onCancelAnalysis={reports.cancelAnalysis}
           onClose={() => {
             setFocusAiSection(false);
             setView("closed");
           }}
-          onConfirmCleanup={() => void reports.confirmCleanup()}
-          onPrepareCleanup={() => void reports.prepareCleanup()}
           onRefreshAnalysis={reports.refreshAnalysis}
           onRerunAnalysis={(overwrite, resumeChoice) =>
             void reports.retryAnalysis(true, overwrite, resumeChoice)

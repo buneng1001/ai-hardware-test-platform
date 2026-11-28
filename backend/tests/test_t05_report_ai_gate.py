@@ -19,12 +19,23 @@ def prepared(tmp_path, monkeypatch):
     monkeypatch.setenv("REPORT_ANALYSIS_MODE", "disabled")
     client = TestClient(app)
     project = client.post(
-        "/api/projects", json={"name": "T05 项目", "product_name": "测试硬件", "product_profile": {"physical_keys": 3}}
+        "/api/projects", json={
+            "name": "T05 项目",
+            "product_name": "测试硬件",
+            "description": "头环图像采集产品",
+            "product_profile": {"physical_keys": 3},
+        }
     )
     assert project.status_code == 201, project.text
     project_id = project.json()["id"]
     version = client.post(
-        f"/api/projects/{project_id}/product-versions", json={"version": "EVT-1", "ai_context": "原始版本要求"}
+        f"/api/projects/{project_id}/product-versions",
+        json={
+            "version": "EVT-1",
+            "name": "EVT1 工程验证",
+            "description": "本阶段开发计划：完成图像链路验证",
+            "ai_context": "原始版本要求",
+        },
     )
     assert version.status_code == 201, version.text
     version_id = version.json()["id"]
@@ -103,6 +114,7 @@ def model_output(ref="stage_progress"):
                 "evidence_refs": [ref],
             }
         ],
+        "verified_strengths": [],
         "regression_recommendations": [],
         "stage_recommendation": {
             "suggestion": "人工复核",
@@ -150,11 +162,15 @@ def test_success_snapshot_is_frozen_and_new_version_context_changes_fingerprint(
     assert first.status_code == 201, first.text
     assert first.json()["status"] == "completed"
     assert requests[0][0]["version_ai_context"] == "原始版本要求"
+    assert requests[0][0]["project_context"]["project_description"] == "头环图像采集产品"
+    assert requests[0][0]["project_context"]["product_version_description"] == "本阶段开发计划：完成图像链路验证"
     assert requests[0][0]["product_profile"]["physical_keys"] == 3
     assert requests[0][1] == "deepseek-flash"
     assert client.get("/api/settings/ai/active-invocation").json()["active"] is None
     old_snapshot = client.get(f"/api/fact-reports/{report_id}").json()["snapshot"]
     assert old_snapshot == report["snapshot"]
+    assert old_snapshot["basic_information"]["project_description"] == "头环图像采集产品"
+    assert old_snapshot["basic_information"]["product_version_description"] == "本阶段开发计划：完成图像链路验证"
     assert client.patch(f"/api/product-versions/{version_id}", json={"ai_context": "版本后续补充"}).status_code == 200
     assert client.put(f"/api/projects/{project_id}/product-profile", json={"physical_keys": 8}).status_code == 200
     new = client.post(f"/api/fact-reports/{report_id}/analysis")
@@ -162,6 +178,7 @@ def test_success_snapshot_is_frozen_and_new_version_context_changes_fingerprint(
     assert new.json()["status"] == "completed" and not new.json()["reused"]
     assert new.json()["fingerprint"] != first.json()["fingerprint"]
     assert requests[1][0]["version_ai_context"] == "版本后续补充"
+    assert requests[1][0]["project_context"]["version_ai_context"] == "版本后续补充"
     assert requests[1][0]["product_profile"]["physical_keys"] == 8
     history = client.get(f"/api/fact-reports/{report_id}/analysis/runs").json()
     assert len([row for row in history if row["status"] == "completed"]) == 2

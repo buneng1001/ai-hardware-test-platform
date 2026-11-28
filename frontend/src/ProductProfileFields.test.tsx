@@ -57,6 +57,41 @@ test("新建和编辑共用画像字段，接口快捷标签可选可删除", ()
   );
 });
 
+test("测试平台前置展示并支持硬件加软件，不新增重复的软件信息字段", () => {
+  const onChange = vi.fn();
+  const { container } = render(
+    <ProductProfileFields profile={defaultProductProfile} onChange={onChange} />,
+  );
+  const platform = screen.getByRole("combobox", { name: "测试平台" });
+  expect(container.querySelector("fieldset label")?.textContent).toContain("测试平台");
+  expect(platform).toHaveValue("none");
+  expect(screen.getByRole("option", { name: "硬件 + 软件" })).toHaveValue("hardware_software");
+
+  fireEvent.change(platform, { target: { value: "hardware_software" } });
+  expect(onChange).toHaveBeenLastCalledWith({
+    ...defaultProductProfile,
+    platform: "hardware_software",
+  });
+  expect(screen.queryByRole("textbox", { name: "网站地址" })).toBeNull();
+  expect(screen.queryByRole("textbox", { name: "App 安装包" })).toBeNull();
+});
+
+test("新建项目时测试平台先于项目说明展示", () => {
+  render(
+    <V020ProjectsScreen
+      workspace={workspace()}
+      onOpen={vi.fn()}
+      onBack={vi.fn()}
+    />,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "＋ 新建项目" }));
+  const platform = screen.getByRole("combobox", { name: "测试平台" });
+  const description = screen.getByRole("textbox", { name: "项目说明" });
+  expect(
+    Boolean(platform.compareDocumentPosition(description) & Node.DOCUMENT_POSITION_FOLLOWING),
+  ).toBe(true);
+});
+
 function workspace(profile: typeof defaultProductProfile | null = null) {
   const project = {
     id: 7,

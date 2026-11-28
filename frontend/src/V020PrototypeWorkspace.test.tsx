@@ -174,7 +174,7 @@ test("执行结果使用浅色测试组选择区并展示真实最终报告与�
 
   expect(await screen.findByText("当前在线报告")).toBeVisible();
   expect(screen.getByText(/建议暂缓并补充验证/)).toBeVisible();
-  expect(screen.getByText(/AI 区域状态：not_configured/)).toBeVisible();
+  expect(screen.getByText(/AI 分析状态：未启用/)).toBeVisible();
   const previewButton = screen.getByRole("button", {
     name: "预览最新报告（HTML）",
   });
@@ -188,7 +188,7 @@ test("执行结果使用浅色测试组选择区并展示真实最终报告与�
     within(previewDialog).getByRole("heading", { name: /最终测试报告/ }),
   ).toBeVisible();
   expect(
-    within(previewDialog).getByRole("heading", { name: "AI 区域状态" }),
+    within(previewDialog).getByRole("heading", { name: "AI 测试分析" }),
   ).toBeVisible();
   // 预览不再内嵌 HTML iframe。
   expect(screen.queryByTitle("事实报告 HTML 预览")).toBeNull();
