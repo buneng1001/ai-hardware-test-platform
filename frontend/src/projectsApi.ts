@@ -139,7 +139,7 @@ export type ProductProfile = {
   buzzer: boolean;
   interfaces: string;
   test_environment: string;
-  platform: "none" | "web" | "app";
+  platform: "none" | "web" | "app" | "hardware_software";
   web_url: string;
   app_package: string;
 };

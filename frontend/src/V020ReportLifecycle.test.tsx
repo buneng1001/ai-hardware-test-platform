@@ -37,6 +37,51 @@ function baseState() {
   };
 }
 
+test("最终报告按测试报告结构展示项目总览、测试条件、实际结果和备注", async () => {
+  stubReportApi({
+    ...baseState(),
+    history: [reportHistoryItem(5)],
+    reports: { 5: factReport() },
+  });
+  await openReportView();
+  fireEvent.click(
+    await screen.findByRole("button", { name: "预览最新报告（HTML）" }),
+  );
+
+  const dialog = await screen.findByRole("dialog", {
+    name: "报告 #5 HTML 预览",
+  });
+  const moduleDetails = dialog.querySelector("#rpt-module-software-1-1");
+  expect(moduleDetails).not.toBeNull();
+  expect(
+    within(dialog).getByRole("heading", { name: "测试项目总览" }),
+  ).toBeVisible();
+  expect(
+    within(dialog).getByRole("heading", { name: "一、软件功能测试" }),
+  ).toBeVisible();
+  expect(
+    within(dialog).getByText("试验条件", { selector: "th" }),
+  ).toBeVisible();
+  expect(
+    within(dialog).getByText("试验结果", { selector: "th" }),
+  ).toBeVisible();
+  expect(within(dialog).getByText("备注", { selector: "th" })).toBeVisible();
+  expect(within(dialog).getByText("前置条件")).toBeVisible();
+  expect(within(dialog).getByText("测试步骤")).toBeVisible();
+  expect(within(dialog).getByText("预期结果")).toBeVisible();
+  expect(
+    within(moduleDetails as HTMLElement).getByText(
+      "检测到视频丢帧，未满足用例预期。",
+    ),
+  ).toBeVisible();
+  expect(
+    within(moduleDetails as HTMLElement).getByText(
+      "需要进一步确认异常出现的时间段。",
+    ),
+  ).toBeVisible();
+  expect(within(dialog).queryByText("record:0:0")).toBeNull();
+});
+
 test("过期在线报告仍可查看和下载，并明确提示不会自动改写", async () => {
   stubReportApi({
     ...baseState(),
@@ -61,7 +106,7 @@ test("过期在线报告仍可查看和下载，并明确提示不会自动改�
   ).toHaveAttribute("href", "/api/fact-reports/5.txt");
 });
 
-test("报告展示已使用附件并可确认后清理，保留名称和已清理状态", async () => {
+test("报告预览不展示附件附录或附件清理管理区，原始附件数据不被自动删除", async () => {
   const fetchMock = stubReportApi({
     ...baseState(),
     history: [reportHistoryItem(5)],
@@ -76,37 +121,31 @@ test("报告展示已使用附件并可确认后清理，保留名称和已清�
   const dialog = await screen.findByRole("dialog", {
     name: "报告 #5 HTML 预览",
   });
-  expect(within(dialog).getByText("共 2 个，合计 3072 字节。")).toBeVisible();
-  expect(within(dialog).getByText("shot.png")).toBeVisible();
 
-  fireEvent.click(
-    within(dialog).getByRole("button", { name: "清理已使用附件" }),
-  );
-  const impact = await within(dialog).findByRole("dialog", {
-    name: "附件清理影响确认",
-  });
-  expect(impact).toHaveTextContent("清理当前报告已使用附件的原始文件");
-  expect(impact).toHaveTextContent("将清理 2 个附件，共 3072 字节");
-  fireEvent.click(
-    within(impact).getByRole("button", { name: "确认清理已使用附件" }),
-  );
-
-  // 只列文件名，不再逐条标注清理状态。
-  await waitFor(() =>
-    expect(within(dialog).getAllByText(/shot\.png/).length).toBe(1),
-  );
+  expect(
+    within(dialog).queryByRole("heading", {
+      name: "附件证据（来自已选测试记录）",
+    }),
+  ).toBeNull();
+  expect(
+    within(dialog).queryByRole("heading", { name: "已使用附件" }),
+  ).toBeNull();
+  expect(dialog.querySelector(".prototype-report-attachment-tools")).toBeNull();
+  expect(within(dialog).queryByText(/shot\\.png/)).toBeNull();
+  expect(
+    within(dialog).queryByRole("button", { name: "清理已使用附件" }),
+  ).toBeNull();
   expect(
     callsOf(fetchMock).some(
       ([input, init]) =>
-        String(input) === "/api/fact-reports/5/used-attachments?confirm=true" &&
+        String(input).includes("/used-attachments") &&
         init?.method === "DELETE",
     ),
-  ).toBe(true);
+  ).toBe(false);
   expect(
     within(dialog).getByRole("link", { name: "下载 HTML 报告" }),
   ).toBeVisible();
 });
-
 test("删除在线报告前展示影响，且不删除执行、人工记录或数据包", async () => {
   const fetchMock = stubReportApi({
     ...baseState(),

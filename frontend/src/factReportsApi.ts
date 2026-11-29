@@ -6,11 +6,28 @@ export type FactReportSnapshotRecord = {
   title: string;
   module: string;
   test_item: string;
+  priority?: string;
+  preconditions?: string;
+  input?: string;
+  steps?: string;
+  expected_result?: string;
+  test_type?: string;
+  case_type?: string;
   source: string;
   status: string;
   message: string;
+  notes?: string;
   executed_at: string | null;
   result_consistency?: string;
+  source_test_case_id?: number | null;
+  source_import_record_id?: number | null;
+  source_filename?: string;
+  test_environment?: string;
+  pre_test_notes?: string;
+  planned_execution_time?: string;
+  data_packages?: Array<{ id?: number; name?: string; filename?: string }>;
+  execution_started_at?: string | null;
+  execution_completed_at?: string | null;
 };
 
 export type HistoricalReportSnapshot = {
@@ -34,12 +51,42 @@ export type HistoricalReportOption = {
   overall: PassRateBlock;
 };
 
+export type FactReportTestItem = {
+  number: string;
+  name: string;
+  conclusion: string;
+  consistency_note?: string;
+  environment: string;
+  technical_requirements: string;
+  trial_period: string;
+  preparation: string;
+  records: FactReportSnapshotRecord[];
+};
+
+export type FactReportDomainSection = {
+  key: string;
+  number: string;
+  numeral: string;
+  name: string;
+  modules: Array<{
+    number: string;
+    name: string;
+    items: FactReportTestItem[];
+  }>;
+};
+
 export type FactReportSnapshot = {
   historical_reports?: HistoricalReportSnapshot[];
+  /** 纯硬件使用参考领域；Web、App、软硬件项目沿用来源模块与测试项目层级。 */
+  report_sections?: FactReportDomainSection[];
   basic_information: {
     project_name: string;
     product_name: string;
     product_version: string;
+    product_version_name?: string;
+    project_description?: string;
+    product_version_description?: string;
+    version_ai_context?: string;
     test_group: string;
     generated_at: string;
     contains: string;
@@ -65,7 +112,7 @@ export type FactReportSnapshot = {
       buzzer: boolean;
       interfaces: string;
       test_environment: string;
-      platform: "none" | "web" | "app";
+      platform: "none" | "web" | "app" | "hardware_software";
       web_url: string;
       app_package: string;
     } | null;
@@ -129,6 +176,7 @@ export type FactReportIssue = {
 
 export type FactReport = {
   id: number;
+  project_id?: number;
   test_group_id: number;
   product_version_id: number;
   automation_execution_id: number | null;
@@ -192,6 +240,13 @@ export type ReportAnalysis = {
       content: string;
       evidence_refs: string[];
     };
+    verified_strengths?: { content: string; evidence_refs: string[] }[];
+    quality_status?: "met" | "conditional" | "not_met" | "undetermined" | null;
+    overall_evaluation?: {
+      main_issues: { content: string; evidence_refs: string[] }[];
+      quality_risks: { content: string; evidence_refs: string[] }[];
+      next_steps: { content: string; evidence_refs: string[] }[];
+    } | null;
   } | null;
   error?: AiErrorDetail | null;
   run_id?: number | null;
@@ -200,6 +255,15 @@ export type ReportAnalysis = {
   elapsed_ms?: number | null;
   reused?: boolean;
   stopping?: boolean;
+  progress?: {
+    invocation_id: string;
+    status: string;
+    started_at: string;
+    phase: string;
+    completed_batches: number | null;
+    total_batches: number | null;
+    saved_units: number;
+  } | null;
 };
 
 export function listHistoricalFactReports(groupId: number) {
@@ -247,7 +311,9 @@ export type RegressionCandidate = {
   id: number;
   title: string;
   case_type: "manual" | "automation";
+  test_type: "回归测试";
   module: string;
+  risk_level?: "high" | "medium" | "low" | null;
   priority: "high" | "medium" | "low";
   test_item: string;
   reason: string;
@@ -256,12 +322,67 @@ export type RegressionCandidate = {
   steps: string;
   expected_result: string;
   sources: RegressionEvidence[];
+  completion_status?: "ready" | "needs_details";
   source_findings: (RegressionEvidence & {
     product_version: string;
     finding: string;
   })[];
 };
+export type RegressionExistingCaseRecommendation = {
+  id: number;
+  case_number: string;
+  record_ref?: string;
+  title: string;
+  module: string;
+  source: string;
+  status: string;
+  priority: "high" | "medium" | "low";
+  case_type?: "manual" | "automation" | null;
+  test_type?: string;
+  test_item?: string;
+  preconditions?: string;
+  input?: string;
+  steps?: string;
+  expected_result?: string;
+  risk_level?: "high" | "medium" | "low" | null;
+  reason: string;
+  sources: RegressionEvidence[];
+  source_findings: (RegressionEvidence & {
+    product_version: string;
+    finding: string;
+  })[];
+  source_recommendation_ids?: string[];
+};
+export type RegressionInheritedRecommendation = {
+  source_id: string;
+  content: string;
+  status: "inherited" | "condition_pending" | "adjusted" | "review_required";
+  assessment_note: string;
+  evidence_refs: string[];
+  related_case_numbers: string[];
+  source_findings: (RegressionEvidence & {
+    product_version: string;
+    finding: string;
+  })[];
+};
+
+export type IntelligentRegressionProgress = {
+  invocation_id: string;
+  status: string;
+  started_at: string;
+  stopping: boolean;
+  phase: string;
+  current_batch_index: number;
+  completed_batches: number;
+  total_batches: number | null;
+  current_module: string | null;
+  stream_response_chars: number;
+  stream_event_count: number;
+  stream_last_chunk_at: string | null;
+};
 export type RegressionResult = {
+  schema_version: number;
+  generation_status: "complete_ai" | "legacy_incomplete";
   project_id: number;
   main_report_id: number;
   main_product_version_id: number;
@@ -272,18 +393,41 @@ export type RegressionResult = {
   invocation_id: string;
   config_fingerprint: string;
   is_mock: boolean;
+  analysis_mode: "inheritance_only" | "incremental_ai" | "mock";
+  ai_call_count: number;
   generated_at: string;
   prompt_version: string;
   invocation_status: "completed";
-  overall_risk: RegressionExplanation;
+  analysis_sections: {
+    regression_necessity: RegressionExplanation;
+    impact_analysis: RegressionExplanation;
+    execution_strategy: RegressionExplanation;
+    execution_readiness: RegressionExplanation;
+  } | null;
   key_changes: RegressionExplanation | null;
-  regression_focus: RegressionExplanation;
+  inherited_recommendations: RegressionInheritedRecommendation[];
+  review_notes: {
+    content: string;
+    source_findings: (RegressionEvidence & {
+      product_version: string;
+      finding: string;
+    })[];
+  }[];
+  deferred_targets: {
+    module: string;
+    title: string;
+    reason: string;
+    source_findings: (RegressionEvidence & {
+      product_version: string;
+      finding: string;
+    })[];
+  }[];
   summary: string;
   modules: string[];
+  existing_case_recommendations?: RegressionExistingCaseRecommendation[];
   candidate_count: number;
   candidates: RegressionCandidate[];
 };
-
 export function getCurrentIntelligentRegression(
   groupId: number | undefined,
   reportId: number | null,
@@ -298,6 +442,13 @@ export function getCurrentIntelligentRegression(
   );
 }
 
+export function getIntelligentRegressionProgress(reportId: number) {
+  return request<IntelligentRegressionProgress | null>(
+    `/api/fact-reports/${reportId}/intelligent-regression/progress`,
+    { cache: "no-store" },
+  );
+}
+
 export function getIntelligentRegressionRepeatInfo(
   reportId: number,
   reportIds: number[],
@@ -308,7 +459,12 @@ export function getIntelligentRegressionRepeatInfo(
     running_same_operation: boolean;
     occupied_other: boolean;
     active_invocation_id: string | null;
-  }>(`/api/fact-reports/${reportId}/intelligent-regression/repeat-info`, {
+    resume_available: boolean;
+    completed_batches: number;
+    total_batches: number;
+    completed_modules: string[];
+    total_modules: number;
+  }>("/api/fact-reports/" + reportId + "/intelligent-regression/repeat-info", {
     method: "POST",
     headers: jsonHeaders,
     body: JSON.stringify({ report_ids: reportIds }),
@@ -319,23 +475,25 @@ export function generateIntelligentRegression(
   reportId: number,
   reportIds: number[],
   force = false,
+  resume = false,
 ) {
+  const suffix = force ? "?force=true" : "";
   return request<RegressionResult>(
-    `/api/fact-reports/${reportId}/intelligent-regression${force ? "?force=true" : ""}`,
+    "/api/fact-reports/" + reportId + "/intelligent-regression" + suffix,
     {
       method: "POST",
       headers: jsonHeaders,
-      body: JSON.stringify({ report_ids: reportIds }),
+      body: JSON.stringify({ report_ids: reportIds, resume }),
     },
   );
 }
+
 export function cancelIntelligentRegression(reportId: number) {
   return request<{ stopping: boolean }>(
-    `/api/fact-reports/${reportId}/intelligent-regression/cancel`,
+    "/api/fact-reports/" + reportId + "/intelligent-regression/cancel",
     { method: "POST" },
   );
 }
-
 export function createFactReport(
   groupId: number,
   input: {

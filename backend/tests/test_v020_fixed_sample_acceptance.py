@@ -162,7 +162,16 @@ def test_v020_fixed_sample_covers_migrations_api_fallbacks_reports_and_trends(tm
         for suffix in ("txt", "html"):
             downloaded = client.get(f"/api/fact-reports/{report_body['id']}.{suffix}")
             assert downloaded.status_code == 200, downloaded.text
-            assert "总体结论与通过率" in downloaded.text
+            for heading in (
+                "测试项目总览",
+                "一、软件功能测试",
+                "二、通信与外设测试",
+                "三、稳定性与异常场景测试",
+                "四、固件与系统专项",
+                "AI 测试分析",
+            ):
+                assert heading in downloaded.text
+            assert "fixed-evidence.txt" in downloaded.text
 
         # 分析服务故障不能影响已保存的报告事实。
         class UnavailableAdapter:
@@ -210,7 +219,7 @@ def test_v020_fixed_sample_covers_migrations_api_fallbacks_reports_and_trends(tm
         assert failed_body["status"] == "failed"
         assert failed_body["message"] == "分析未完成：模型服务不可用"
         assert failed_body["output"] is None
-        assert failed_body["error"]["kind"] == "temporary_service"
+        assert failed_body["error"]["kind"] == "timeout"
         assert client.get(f"/api/fact-reports/{report_body['id']}").json()["snapshot"] == report_body["snapshot"]
 
         # 仅清理报告已使用附件，随后人工结果更新使报告过期；趋势仍从该最终报告读取。

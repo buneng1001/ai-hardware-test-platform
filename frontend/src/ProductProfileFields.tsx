@@ -88,6 +88,21 @@ export function ProductProfileFields({
   return (
     <fieldset className="prototype-project-profile">
       <legend>被测产品画像（决定 AI 判断与报告内容）</legend>
+      <label className="prototype-profile-platform">
+        测试平台
+        <select
+          aria-label="测试平台"
+          value={profile.platform}
+          onChange={(event) =>
+            update("platform", event.target.value as ProductProfile["platform"])
+          }
+        >
+          <option value="none">无（纯硬件）</option>
+          <option value="hardware_software">硬件 + 软件</option>
+          <option value="web">网页 / 后台</option>
+          <option value="app">手机 App</option>
+        </select>
+      </label>
       <div className="prototype-filter-row">
         {(
           [
@@ -183,20 +198,6 @@ export function ProductProfileFields({
           value={profile.test_environment}
           onChange={(event) => update("test_environment", event.target.value)}
         />
-      </label>
-      <label>
-        测试平台
-        <select
-          aria-label="测试平台"
-          value={profile.platform}
-          onChange={(event) =>
-            update("platform", event.target.value as ProductProfile["platform"])
-          }
-        >
-          <option value="none">无（纯硬件）</option>
-          <option value="web">网页 / 后台</option>
-          <option value="app">手机 App</option>
-        </select>
       </label>
       {profile.platform === "web" && (
         <label>

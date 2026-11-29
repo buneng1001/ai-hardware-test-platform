@@ -4,9 +4,97 @@ import type {
   ReportHistoryItem,
 } from "../factReportsApi";
 
+function fixtureReportSections(
+  modules: FactReport["snapshot"]["modules"],
+  environment: string,
+): NonNullable<FactReport["snapshot"]["report_sections"]> {
+  const softwareModules = modules.map((module, moduleIndex) => {
+    const grouped = new Map<
+      string,
+      FactReport["snapshot"]["modules"][number]["records"]
+    >();
+    module.records.forEach((record) => {
+      const itemName =
+        record.test_item && record.test_item !== module.name
+          ? record.test_item
+          : record.title || "未分类测试项目";
+      grouped.set(itemName, [...(grouped.get(itemName) ?? []), record]);
+    });
+    return {
+      number: "1." + (moduleIndex + 1),
+      name: module.name,
+      items: [...grouped.entries()].map(([name, records], itemIndex) => {
+        const statuses = new Set(records.map((record) => record.status));
+        const conclusion = statuses.has("failed")
+          ? "不通过"
+          : statuses.has("blocked")
+            ? "阻塞"
+            : statuses.size === 1 && statuses.has("passed")
+              ? "通过"
+              : statuses.size === 1 && statuses.has("not_executed")
+                ? "未执行"
+                : "部分未执行";
+        return {
+          number: "1." + (moduleIndex + 1) + "." + (itemIndex + 1),
+          name,
+          conclusion,
+          consistency_note: records.some((record) => record.result_consistency)
+            ? "自动化与人工结果存在不一致，双方事实记录均已保留。"
+            : "",
+          environment: environment || "未记录",
+          technical_requirements:
+            records
+              .map((record) => record.case_number)
+              .filter(Boolean)
+              .join("、") || "未记录",
+          trial_period: "未记录",
+          preparation:
+            records
+              .map((record) => record.pre_test_notes)
+              .filter(Boolean)
+              .join("；") || "未记录",
+          records,
+        };
+      }),
+    };
+  });
+
+  return [
+    {
+      key: "software",
+      number: "1",
+      numeral: "一",
+      name: "软件功能测试",
+      modules: softwareModules,
+    },
+    {
+      key: "communication",
+      number: "2",
+      numeral: "二",
+      name: "通信与外设测试",
+      modules: [],
+    },
+    {
+      key: "stability",
+      number: "3",
+      numeral: "三",
+      name: "稳定性与异常场景测试",
+      modules: [],
+    },
+    {
+      key: "firmware",
+      number: "4",
+      numeral: "四",
+      name: "固件与系统专项",
+      modules: [],
+    },
+  ];
+}
+
 export function factReport(overrides: Partial<FactReport> = {}): FactReport {
-  return {
+  const base: FactReport = {
     id: 5,
+    project_id: 1,
     test_group_id: 21,
     product_version_id: 11,
     automation_execution_id: 3,
@@ -133,10 +221,17 @@ export function factReport(overrides: Partial<FactReport> = {}): FactReport {
               title: "录制",
               module: "采集",
               test_item: "录制",
+              priority: "high",
+              preconditions: "设备已充满电，已插入有效 TF 卡。",
+              input: "连续录制 60 分钟。",
+              steps:
+                "1. 启动设备并开始录制。\n2. 连续录制 60 分钟。\n3. 导出文件并检查视频数据。",
+              expected_result: "录制文件完整，视频帧率稳定，无异常丢帧。",
               source: "自动化",
               status: "failed",
-              message: "确定性检查实际结果：video_drop；未满足用例预期。",
-              executed_at: null,
+              message: "检测到视频丢帧，未满足用例预期。",
+              notes: "需要进一步确认异常出现的时间段。",
+              executed_at: "2026-10-30T09:00:10+00:00",
             },
           ],
         },
@@ -148,8 +243,21 @@ export function factReport(overrides: Partial<FactReport> = {}): FactReport {
       message: "AI 分析未启用",
       output: null,
     },
-    ...overrides,
   };
+  const report: FactReport = {
+    ...base,
+    ...overrides,
+    snapshot: {
+      ...base.snapshot,
+      ...(overrides.snapshot ?? {}),
+    },
+  };
+  report.snapshot.report_sections = fixtureReportSections(
+    report.snapshot.modules,
+    report.snapshot.basic_information.product_profile?.test_environment ??
+      "办公室常温",
+  );
+  return report;
 }
 
 export function reportHistoryItem(

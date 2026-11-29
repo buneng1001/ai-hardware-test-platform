@@ -20,6 +20,7 @@ from app.fact_report_models import (
     RegressionAuxiliarySelection,
 )
 from app.fact_report_rendering import STATUS_LABELS, render_html, render_text
+from app.fact_report_structure import build_report_sections
 from app.manual_test_results import _batch_from_row
 from app.report_analysis import analysis_is_enabled, enqueue_analysis, latest_analysis, run_analysis_in_background
 from app.report_lifecycle import attachment_summary, record_attachment_usage
@@ -32,12 +33,37 @@ def _now() -> str:
     return datetime.now(UTC).isoformat()
 
 
-def _source_case_snapshot(case: dict[str, object]) -> dict[str, str]:
+def _optional_int(value: object) -> int | None:
+    try:
+        return int(value) if value not in (None, "") else None
+    except (TypeError, ValueError):
+        return None
+
+
+def _source_case_snapshot(case: dict[str, object]) -> dict[str, object]:
+    source_id = _optional_int(case.get("source_test_case_id") or case.get("id"))
+    import_id = _optional_int(case.get("source_import_record_id") or case.get("import_record_id"))
     return {
+        "source_test_case_id": source_id,
+        "source_import_record_id": import_id,
+        "source_order": source_id,
+        "source_filename": str(case.get("source_filename") or ""),
         "case_number": str(case.get("source_case_number") or case.get("case_number", "")),
         "title": str(case.get("title", "")),
         "module": str(case.get("module", "") or "未分类"),
         "test_item": str(case.get("test_item", "") or "未分类"),
+        "priority": str(case.get("priority", "") or ""),
+        "preconditions": str(case.get("preconditions", "") or ""),
+        "input": str(case.get("input", "") or ""),
+        "steps": str(case.get("steps", "") or ""),
+        "expected_result": str(case.get("expected_result", "") or ""),
+        "test_type": str(case.get("test_type", "") or ""),
+        "case_type": str(case.get("case_type", "") or ""),
+        "pre_test_notes": str(case.get("pre_test_notes") or case.get("source_pre_test_notes") or ""),
+        "planned_execution_time": str(
+            case.get("planned_execution_time") or case.get("source_planned_execution_time") or ""
+        ),
+        "data_packages": case.get("data_packages") if isinstance(case.get("data_packages"), list) else [],
     }
 
 
@@ -202,8 +228,11 @@ def _load_historical_sources(
 def _build_snapshot(connection: sqlite3.Connection, group_id: int, command: FactReportCreate) -> dict[str, object]:
     group = get_group_row(connection, group_id)
     version = connection.execute(
-        """SELECT version.version, version.name, project.name AS project_name,
-                  project.product_name, project.product_profile
+        """SELECT version.version, version.name,
+                  version.description AS version_description,
+                  version.ai_context AS version_ai_context,
+                  project.name AS project_name, project.product_name,
+                  project.description AS project_description, project.product_profile
            FROM product_versions version JOIN projects project ON project.id = version.project_id
            WHERE version.id = ?""",
         (group["product_version_id"],),
@@ -237,7 +266,10 @@ def _build_snapshot(connection: sqlite3.Connection, group_id: int, command: Fact
                     "source": "自动化",
                     "status": result.status,
                     "message": result.message,
+                    "notes": "",
                     "executed_at": automation_info["completed_at"],
+                    "execution_started_at": automation_info["started_at"],
+                    "execution_completed_at": automation_info["completed_at"],
                 }
             )
 
@@ -268,11 +300,32 @@ def _build_snapshot(connection: sqlite3.Connection, group_id: int, command: Fact
                     "source": "人工",
                     "status": item.status,
                     "message": item.actual_result or item.notes or "未填写补充说明",
+                    "notes": item.notes or "",
                     "executed_at": item.executed_at.isoformat() if item.executed_at else None,
                 }
             )
 
     all_records = automation_records + manual_records
+    source_import_ids = sorted(
+        {
+            item["source_import_record_id"]
+            for item in all_records
+            if isinstance(item.get("source_import_record_id"), int)
+        }
+    )
+    if source_import_ids:
+        placeholders = ",".join("?" for _ in source_import_ids)
+        import_rows = connection.execute(
+            f"SELECT id, source_filename FROM source_test_case_imports WHERE id IN ({placeholders})",
+            source_import_ids,
+        ).fetchall()
+        import_names = {int(item["id"]): str(item["source_filename"] or "") for item in import_rows}
+        for item in all_records:
+            import_id = item.get("source_import_record_id")
+            if not item.get("source_filename") and isinstance(import_id, int):
+                item["source_filename"] = import_names.get(import_id, "")
+    if all_records and all(item.get("source_order") is not None for item in all_records):
+        all_records.sort(key=lambda item: int(item["source_order"]))
     historical_reports = _load_historical_sources(connection, group_id, command.historical_report_ids)
     if not all_records and not historical_reports:
         raise HTTPException(status_code=422, detail="所选来源没有可报告的事实结果，不能生成空报告")
@@ -293,7 +346,7 @@ def _build_snapshot(connection: sqlite3.Connection, group_id: int, command: Fact
     for item in all_records:
         grouped[str(item["module"])].append(item)
     modules = []
-    for module, records in sorted(grouped.items()):
+    for module, records in grouped.items():
         counts = _status_counts(records)
         conclusion = (
             "存在结果不一致"
@@ -335,6 +388,10 @@ def _build_snapshot(connection: sqlite3.Connection, group_id: int, command: Fact
             "project_name": version["project_name"],
             "product_name": version["product_name"],
             "product_version": version["version"],
+            "product_version_name": version["name"] or "",
+            "project_description": version["project_description"] or "",
+            "product_version_description": version["version_description"] or "",
+            "version_ai_context": version["version_ai_context"] or "",
             "test_group": group["name"],
             "generated_at": _now(),
             "product_profile": product_profile,
@@ -387,6 +444,7 @@ def _from_row(connection: sqlite3.Connection, row: sqlite3.Row) -> FactReport:
     values = dict(row)
     values["manual_batch_ids"] = json.loads(values["manual_batch_ids"])
     values["snapshot"] = json.loads(values["snapshot"])
+    values["snapshot"]["report_sections"] = build_report_sections(values["snapshot"])
     values["historical_report_ids"] = [item["report_id"] for item in values["snapshot"].get("historical_reports", [])]
     values["analysis"] = latest_analysis(connection, values["id"])
     values["attachment_summary"] = attachment_summary(connection, values["id"])
@@ -394,7 +452,13 @@ def _from_row(connection: sqlite3.Connection, row: sqlite3.Row) -> FactReport:
 
 
 def _get_report(connection: sqlite3.Connection, report_id: int) -> FactReport:
-    row = connection.execute("SELECT * FROM online_reports WHERE id = ?", (report_id,)).fetchone()
+    row = connection.execute(
+        """SELECT report.*, version.project_id AS project_id
+           FROM online_reports report
+           JOIN product_versions version ON version.id = report.product_version_id
+           WHERE report.id = ?""",
+        (report_id,),
+    ).fetchone()
     if row is None:
         raise HTTPException(status_code=404, detail="事实报告不存在")
     return _from_row(connection, row)

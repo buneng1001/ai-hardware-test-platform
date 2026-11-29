@@ -1068,6 +1068,12 @@
   .prototype-page .prototype-shell--sidebar aside button {
     padding: 9px;
   }
+  .prototype-page
+    .prototype-shell--sidebar
+    aside
+    .prototype-sidebar-results-navigation {
+    display: none;
+  }
   .prototype-page .prototype-sidebar-navigation {
     display: flex;
     flex-direction: column;

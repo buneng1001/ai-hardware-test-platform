@@ -205,13 +205,110 @@
 
 .prototype-report-ai-output small {
   margin-left: 6px;
-  color: var(--prototype-color-muted);
+  color: #3d556b;
+  font-weight: 600;
+}
+.prototype-report-module-records .prototype-report-case-number,
+.prototype-report-fact-grid .prototype-report-case-number {
+  display: inline-block;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: #eaf4fb;
+  color: #075f91;
+  font-weight: 750;
 }
 
 /* AI 专业分析：保留报告原有视觉语言，以分层阅读取代重复列表。 */
 .v030-professional-analysis {
   display: grid;
   gap: 18px;
+}
+.v030-professional-analysis .v030-analysis-conclusion {
+  display: grid;
+  gap: 9px;
+  padding: 15px 17px;
+  border: 1px solid var(--prototype-color-line);
+  border-left: 4px solid var(--prototype-color-accent);
+  border-radius: 9px;
+  background: var(--prototype-color-surface);
+}
+.v030-analysis-conclusion h3 {
+  margin: 0;
+}
+.v030-analysis-quality-line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+.v030-analysis-quality-line > span:first-child {
+  color: var(--prototype-color-muted);
+  font-size: 13px;
+  font-weight: 650;
+}
+.v030-analysis-overall-summary {
+  margin: 0;
+  color: var(--prototype-color-text);
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+.v030-analysis-overall-content {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--prototype-color-line);
+  border-radius: 7px;
+  background: var(--prototype-color-surface);
+  color: var(--prototype-color-muted);
+  font-size: 13px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+.v030-analysis-overall-content > strong {
+  color: var(--prototype-color-muted);
+  font-size: 12px;
+  font-weight: 700;
+}
+.v030-analysis-overall-content > p {
+  margin: 0;
+}
+.v030-analysis-summary-section > h3 {
+  margin: 0;
+}
+.v030-analysis-summary-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.v030-analysis-summary-list li {
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--prototype-color-line);
+  border-radius: 8px;
+  background: var(--prototype-color-surface);
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+.v030-analysis-summary-section--positive .v030-analysis-summary-list li {
+  border-left: 3px solid var(--prototype-color-success, #2d9b6a);
+}
+.v030-analysis-summary-section--warning .v030-analysis-summary-list li {
+  border-left: 3px solid var(--prototype-color-warning, #d98620);
+}
+.v030-analysis-summary-empty {
+  margin: 0;
+  color: var(--prototype-color-muted);
+  font-size: 13px;
+  line-height: 1.7;
+}
+.v030-analysis-strengths .v030-regression-list li {
+  padding-left: 2px;
+  line-height: 1.7;
 }
 .v030-professional-analysis .v030-analysis-block {
   display: grid;
@@ -325,8 +422,39 @@
 .v030-direction .v030-direction-evidence {
   display: block;
   margin: 0;
+  color: #36556d;
   font-size: 12px;
+  font-weight: 600;
   overflow-wrap: anywhere;
+}
+.v030-evidence-note {
+  color: #36556d !important;
+  font-weight: 600;
+}
+.v030-evidence-refs {
+  display: inline;
+  color: #36556d;
+}
+.v030-evidence-refs a,
+.v030-evidence-refs > span > span {
+  display: inline-block;
+  margin: 1px 2px;
+  padding: 0 5px;
+  border: 1px solid #bfdced;
+  border-radius: 4px;
+  background: #edf6fb;
+  color: #075f91;
+  font-weight: 700;
+  text-decoration: none;
+}
+.v030-evidence-refs a:hover {
+  color: #06466b;
+  background: #dceef8;
+  text-decoration: underline;
+}
+.v030-evidence-refs a:focus-visible {
+  outline: 2px solid #0c76ad;
+  outline-offset: 2px;
 }
 .v030-regression-list {
   padding-left: 20px;

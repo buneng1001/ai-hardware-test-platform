@@ -38,6 +38,8 @@ class HistoricalReportOptions(BaseModel):
 
 class RegressionAuxiliarySelection(BaseModel):
     report_ids: list[int] = Field(default_factory=list, max_length=100)
+    # Resume is a technical recovery choice after an interrupted/failed AI run.
+    resume: bool = False
 
 
 class RegressionAuxiliaryReportOption(BaseModel):
@@ -91,8 +93,17 @@ class ProfessionalReportAnalysisOutput(BaseModel):
     """新版模型契约，不重复生成风险与补测两份列表。"""
 
     stage_recommendation: ReportStageRecommendation
+    verified_strengths: list[ReportAnalysisItem] = Field(max_length=5)
     test_directions: list[ReportTestDirection] = Field(max_length=20)
     regression_recommendations: list[ReportAnalysisItem] = Field(max_length=20)
+
+
+class ReportOverallEvaluation(BaseModel):
+    """面向人的总体评价分区；由事实记录与结构化测试方向归纳。"""
+
+    main_issues: list[ReportAnalysisItem] = Field(default_factory=list, max_length=12)
+    quality_risks: list[ReportAnalysisItem] = Field(default_factory=list, max_length=12)
+    next_steps: list[ReportAnalysisItem] = Field(default_factory=list, max_length=12)
 
 
 class ReportAnalysisOutput(BaseModel):
@@ -100,6 +111,11 @@ class ReportAnalysisOutput(BaseModel):
     additional_verifications: list[ReportAnalysisItem] = Field(max_length=20)
     regression_recommendations: list[ReportAnalysisItem] = Field(max_length=20)
     stage_recommendation: ReportStageRecommendation
+    verified_strengths: list[ReportAnalysisItem] = Field(
+        default_factory=list, max_length=5
+    )  # 由程序依据本轮事实记录计算，不由模型自行决定质量门禁。
+    quality_status: Literal["met", "conditional", "not_met", "undetermined"] | None = None
+    overall_evaluation: ReportOverallEvaluation | None = None
     # None 表示历史 V1–V3；新版保留结构化方向。
     test_directions: list[ReportTestDirection] | None = None
 
@@ -115,10 +131,12 @@ class ReportAnalysis(BaseModel):
     elapsed_ms: int | None = None
     reused: bool = False
     stopping: bool = False
+    progress: dict[str, object] | None = None
 
 
 class FactReport(BaseModel):
     id: int
+    project_id: int
     test_group_id: int
     product_version_id: int
     automation_execution_id: int | None

@@ -127,6 +127,22 @@ def test_product_profile_update_is_isolated_and_validates_legacy_null_and_limits
         assert client.get(f"/api/projects/{first['id']}").json()["product_profile"] == saved.json()["product_profile"]
 
 
+def test_product_profile_accepts_hardware_and_software_platform(client):
+    project = client.post(
+        "/api/projects",
+        json={"name": "联合产品", "product_name": "硬件及配套软件"},
+    ).json()
+
+    response = client.put(
+        f"/api/projects/{project['id']}/product-profile",
+        json={"platform": "hardware_software"},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["product_profile"]["platform"] == "hardware_software"
+    assert client.get(f"/api/projects/{project['id']}").json()["product_profile"]["platform"] == "hardware_software"
+
+
 def test_project_list_supports_search_and_explicit_sorting(client):
     iris = client.post(
         "/api/projects",

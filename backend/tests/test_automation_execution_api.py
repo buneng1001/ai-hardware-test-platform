@@ -203,13 +203,16 @@ def test_fact_report_combines_snapshots_marks_conflicts_and_downloads(client):
     text = client.get(f"/api/fact-reports/{report['id']}.txt").text
     markup = client.get(f"/api/fact-reports/{report['id']}.html").text
     assert "结果不一致" in text
-    assert [
-        text.index(title) for title in ("测试基本信息", "总体结论与通过率", "模块汇总", "模块明细", "AI 分析", "附录")
-    ] == sorted(
-        text.index(title) for title in ("测试基本信息", "总体结论与通过率", "模块汇总", "模块明细", "AI 分析", "附录")
+    # 新版报告不再强制保留旧版堆砌式附录；测试总览、领域明细和 AI 分析仍保持顺序。
+    ordered_sections = ("测试项目总览", "一、软件功能测试", "AI 测试分析")
+    assert [text.index(title) for title in ordered_sections] == sorted(text.index(title) for title in ordered_sections)
+    assert "模块详情" not in markup
+    assert "历史报告对照" not in markup
+    assert (
+        markup.index('<section class="report-section" id="overview">')
+        < markup.index("<section class='report-domain' id='domain-software'>")
+        < markup.index('<section class="report-section report-ai-section" id="ai">')
     )
-    assert "模块明细" in markup
-    assert markup.index("总体结论与通过率") < markup.index("模块明细")
     assert (
         client.put(
             f"/api/manual-test-result-batches/{batch['id']}",
@@ -304,10 +307,11 @@ def test_report_analysis_is_optional_persisted_and_never_changes_fact_report(cli
     assert completed.status_code == 201
     analysis = completed.json()
     assert analysis["status"] == "completed"
-    assert (
-        analysis["output"]["stage_recommendation"]["suggestion"]
-        == "请依据已保存事实报告补充验证后，再决定是否推进阶段。"
-    )
+    stage_recommendation = analysis["output"]["stage_recommendation"]
+    assert analysis["output"]["quality_status"] == "undetermined"
+    assert "模拟执行" in stage_recommendation["suggestion"]
+    assert "暂不足以判定产品质量是否达标" in stage_recommendation["suggestion"]
+    assert stage_recommendation["evidence_refs"]
     assert analysis["output"]["risks"][0]["evidence_refs"]
     persisted = client.get(f"/api/fact-reports/{report['id']}").json()
     assert persisted["snapshot"] == report["snapshot"]

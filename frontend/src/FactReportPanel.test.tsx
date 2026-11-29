@@ -128,7 +128,7 @@ test("测试工程师可以选择记录生成并下载事实报告", async () =>
   fireEvent.click(screen.getByRole("checkbox", { name: "批次 #1" }));
   fireEvent.click(screen.getByRole("button", { name: "生成事实报告" }));
 
-  expect(await screen.findByTitle("事实报告预览")).toHaveAttribute(
+  expect(await screen.findByTitle("最终测试报告预览")).toHaveAttribute(
     "src",
     "/api/fact-reports/12.html",
   );
@@ -136,14 +136,13 @@ test("测试工程师可以选择记录生成并下载事实报告", async () =>
     "href",
     "/api/fact-reports/12.html",
   );
+  expect(screen.getByText("在线报告状态")).toBeInTheDocument();
+  expect(screen.getByText("AI 分析状态")).toBeInTheDocument();
   expect(
-    screen.getByText("阶段推进结论：建议暂缓并补充验证"),
-  ).toBeInTheDocument();
-  expect(
-    await screen.findByText("AI 分析：分析未完成：模型网络请求失败"),
+    await screen.findByText("分析未完成：模型网络请求失败"),
   ).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "重试报告分析" }));
-  expect(await screen.findByText("AI 分析：AI 分析已完成")).toBeInTheDocument();
+  expect(await screen.findByText("AI 分析已完成")).toBeInTheDocument();
   expect(fetchMock).toHaveBeenCalledWith("/api/fact-reports/12/analysis", {
     method: "POST",
   });
