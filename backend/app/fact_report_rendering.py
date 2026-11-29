@@ -59,6 +59,7 @@ def _profile_lines(profile: object) -> list[str]:
         lines.append(f"测试环境：{profile['test_environment']}")
     return lines
 
+
 def _test_item_name(record: dict[str, object]) -> str:
     item = str(record.get("test_item") or "").strip()
     module = str(record.get("module") or "").strip()
@@ -161,12 +162,14 @@ def _item_summary_rows(data: dict[str, object]) -> list[tuple[str, str, str, str
     for domain in _report_sections(data):
         for module in domain.get("modules", []):
             for item in module.get("items", []):
-                rows.append((
-                    str(domain.get("numeral") or ""),
-                    str(item.get("number") or ""),
-                    str(item.get("name") or "未命名测试项目"),
-                    _item_conclusion(item),
-                ))
+                rows.append(
+                    (
+                        str(domain.get("numeral") or ""),
+                        str(item.get("number") or ""),
+                        str(item.get("name") or "未命名测试项目"),
+                        _item_conclusion(item),
+                    )
+                )
     return rows
 
 
@@ -278,6 +281,7 @@ def _analysis_text_sections(report: FactReport) -> list[tuple[str, list[str]]]:
         ("测试覆盖缺口", coverage_gaps or ["本轮结构化分析未识别出需要单独列出的测试覆盖缺口。"]),
     ]
 
+
 def _quality_status(report: FactReport) -> tuple[str, str]:
     labels = {
         "met": "本轮范围达标",
@@ -301,6 +305,7 @@ def _quality_status(report: FactReport) -> tuple[str, str]:
     basic = basic if isinstance(basic, dict) else {}
     automation = basic.get("automation_execution")
     simulation_mode = isinstance(automation, dict) and automation.get("execution_mode") == "data_driven_simulation"
+
     def item_key(record: dict[str, object]) -> tuple[str, str, str]:
         return (
             str(record.get("module") or ""),
@@ -309,27 +314,14 @@ def _quality_status(report: FactReport) -> tuple[str, str]:
         )
 
     real_failures = [
-        record for record in records
-        if record.get("status") == "failed"
-        and not (simulation_mode and record.get("source") == "自动化")
-    ]
-    inconsistent_keys = {
-        item_key(record)
+        record
         for record in records
-        if str(record.get("result_consistency") or "").strip()
-    }
-    confirmed_failures = [
-        record for record in real_failures if item_key(record) not in inconsistent_keys
+        if record.get("status") == "failed" and not (simulation_mode and record.get("source") == "自动化")
     ]
-    simulated_records = [
-        record for record in records
-        if simulation_mode and record.get("source") == "自动化"
-    ]
-    manual_cases = {
-        str(record.get("case_number") or "")
-        for record in records
-        if record.get("source") == "人工"
-    }
+    inconsistent_keys = {item_key(record) for record in records if str(record.get("result_consistency") or "").strip()}
+    confirmed_failures = [record for record in real_failures if item_key(record) not in inconsistent_keys]
+    simulated_records = [record for record in records if simulation_mode and record.get("source") == "自动化"]
+    manual_cases = {str(record.get("case_number") or "") for record in records if record.get("source") == "人工"}
     unresolved_simulation = any(
         record.get("status") == "failed"
         or not str(record.get("case_number") or "")
@@ -373,14 +365,8 @@ def _analysis_full_details(report: FactReport) -> dict[str, list[dict[str, objec
             }
             for item in directions
         ],
-        "additional": [
-            _humanize_analysis_text(item.content, snapshot)
-            for item in output.additional_verifications
-        ],
-        "regression": [
-            _humanize_analysis_text(item.content, snapshot)
-            for item in output.regression_recommendations
-        ],
+        "additional": [_humanize_analysis_text(item.content, snapshot) for item in output.additional_verifications],
+        "regression": [_humanize_analysis_text(item.content, snapshot) for item in output.regression_recommendations],
     }
 
 
@@ -389,12 +375,14 @@ def render_text(report: FactReport) -> str:
     basic = data["basic_information"]
     sections = _report_sections(data)
     overview = _item_summary_rows(data)
-    source_files = list(dict.fromkeys(
-        str(record.get("source_filename") or "").strip()
-        for module in data.get("modules", [])
-        for record in module.get("records", [])
-        if str(record.get("source_filename") or "").strip()
-    ))
+    source_files = list(
+        dict.fromkeys(
+            str(record.get("source_filename") or "").strip()
+            for module in data.get("modules", [])
+            for record in module.get("records", [])
+            if str(record.get("source_filename") or "").strip()
+        )
+    )
     project_context_lines = []
     for label, key in (
         ("项目说明", "project_description"),
@@ -408,9 +396,17 @@ def render_text(report: FactReport) -> str:
     project_context_lines.extend(_profile_lines(basic.get("product_profile")))
     if source_files:
         project_context_lines.append(
-            "测试用例来源文件：" + "、".join(source_files[:10])
+            "测试用例来源文件："
+            + "、".join(source_files[:10])
             + (f"等 {len(source_files)} 个文件" if len(source_files) > 10 else "")
         )
+    attachments = list(
+        dict.fromkeys(
+            str(item.filename or "").strip()
+            for item in report.attachment_summary.attachments
+            if str(item.filename or "").strip()
+        )
+    )
     lines = [
         f"{basic.get('project_name', '')} · {basic.get('product_name', '')} 最终测试报告",
         f"产品版本：{basic.get('product_version', '')}    测试组：{basic.get('test_group', '')}",
@@ -418,11 +414,15 @@ def render_text(report: FactReport) -> str:
     ]
     if project_context_lines:
         lines.extend(["", "项目与版本背景", *project_context_lines])
-    lines.extend([
-        "",
-        "测试项目总览",
-        "编号 | 项目名称 | 是否通过",
-    ])
+    if attachments:
+        lines.extend(["", "报告附件", *[f"- {filename}" for filename in attachments]])
+    lines.extend(
+        [
+            "",
+            "测试项目总览",
+            "编号 | 项目名称 | 是否通过",
+        ]
+    )
     for domain in sections:
         lines.append(f"[{domain.get('numeral', '')}、{domain.get('name', '')}]")
         if not domain.get("modules"):
@@ -430,9 +430,7 @@ def render_text(report: FactReport) -> str:
         for module in domain.get("modules", []):
             lines.append(f"  {module.get('number', '')} {module.get('name', '')}")
             for item in module.get("items", []):
-                lines.append(
-                    f"{item.get('number', '')} | {item.get('name', '')} | {_item_conclusion(item)}"
-                )
+                lines.append(f"{item.get('number', '')} | {item.get('name', '')} | {_item_conclusion(item)}")
     if not overview:
         lines.append("当前没有可展示的测试项目。")
 
@@ -444,16 +442,18 @@ def render_text(report: FactReport) -> str:
             lines.extend(["", f"{module.get('number', '')} {module.get('name', '')}"])
             for item in module.get("items", []):
                 records = item.get("records", [])
-                lines.extend([
-                    "",
-                    f"{item.get('number', '')} {item.get('name', '')}",
-                    f"a) 实际测试环境：{item.get('environment') or '未记录'}",
-                    f"b) 技术条件及要求：{item.get('technical_requirements') or '未记录'}",
-                    f"c) 试验起止时间：{item.get('trial_period') or '未记录'}",
-                    f"d) 试验准备：{item.get('preparation') or '未记录'}",
-                    "e) 测试结果：",
-                    "试验条件 | 试验结果 | 备注",
-                ])
+                lines.extend(
+                    [
+                        "",
+                        f"{item.get('number', '')} {item.get('name', '')}",
+                        f"a) 实际测试环境：{item.get('environment') or '未记录'}",
+                        f"b) 技术条件及要求：{item.get('technical_requirements') or '未记录'}",
+                        f"c) 试验起止时间：{item.get('trial_period') or '未记录'}",
+                        f"d) 试验准备：{item.get('preparation') or '未记录'}",
+                        "e) 测试结果：",
+                        "试验条件 | 试验结果 | 备注",
+                    ]
+                )
                 for record in records:
                     condition = _record_condition_text(record).replace("\n", "；")
                     result = _record_result_text(record).replace("\n", "；")
@@ -469,13 +469,15 @@ def render_text(report: FactReport) -> str:
     if report.analysis.output:
         output = report.analysis.output
         _, quality_label = _quality_status(report)
-        lines.extend([
-            "",
-            "整体测试评价",
-            f"本轮测试结论：{quality_label}",
-            _humanize_analysis_text(output.stage_recommendation.suggestion, data),
-            "本轮范围与执行情况：" + _humanize_analysis_text(output.stage_recommendation.content, data),
-        ])
+        lines.extend(
+            [
+                "",
+                "整体测试评价",
+                f"本轮测试结论：{quality_label}",
+                _humanize_analysis_text(output.stage_recommendation.suggestion, data),
+                "本轮范围与执行情况：" + _humanize_analysis_text(output.stage_recommendation.content, data),
+            ]
+        )
         for title, entries in _analysis_text_sections(report):
             lines.extend(["", title])
             lines.extend(f"- {entry}" for entry in entries)
@@ -516,10 +518,7 @@ def _condition_html(record: dict[str, object]) -> str:
     if lines:
         parts.append(
             "<dl class='report-condition-list'>"
-            + "".join(
-                f"<div><dt>{_escape(label)}</dt><dd>{_escape(value)}</dd></div>"
-                for label, value in lines
-            )
+            + "".join(f"<div><dt>{_escape(label)}</dt><dd>{_escape(value)}</dd></div>" for label, value in lines)
             + "</dl>"
         )
     elif not case_number:
@@ -563,8 +562,7 @@ def _render_report_overview(sections: list[dict[str, object]]) -> str:
         )
         if not domain.get("modules"):
             rows.append(
-                "<tr class='report-summary-empty'><td colspan='3'>"
-                "当前来源中没有归入该领域的测试项目。</td></tr>"
+                "<tr class='report-summary-empty'><td colspan='3'>当前来源中没有归入该领域的测试项目。</td></tr>"
             )
         for module in domain.get("modules", []):
             rows.append(
@@ -595,11 +593,12 @@ def _render_test_item(item: dict[str, object]) -> str:
     preparation = str(item.get("preparation") or "未记录")
     consistency = (
         f"<p class='report-consistency-note'>{_escape(item['consistency_note'])}</p>"
-        if item.get("consistency_note") else ""
+        if item.get("consistency_note")
+        else ""
     )
     return f"""
-<section class='report-test-item' id='item-{_escape(item.get('number', ''))}'>
-  <h4>{_escape(item.get('number', ''))} {_escape(item.get('name', ''))}</h4>
+<section class='report-test-item' id='item-{_escape(item.get("number", ""))}'>
+  <h4>{_escape(item.get("number", ""))} {_escape(item.get("name", ""))}</h4>
   <dl class='report-item-meta'>
     <div><dt>a) 实际测试环境</dt><dd>{_escape(environment)}</dd></div>
     <div><dt>b) 技术条件及要求</dt><dd>{_escape(requirements)}</dd></div>
@@ -662,8 +661,7 @@ def _render_ai(report: FactReport) -> str:
         value = pass_rate.get(key)
         value = value if isinstance(value, dict) else {}
         return {
-            metric: int(value.get(metric) or 0)
-            for metric in ("total", "passed", "failed", "blocked", "not_executed")
+            metric: int(value.get(metric) or 0) for metric in ("total", "passed", "failed", "blocked", "not_executed")
         }
 
     execution_rows = [
@@ -671,10 +669,7 @@ def _render_ai(report: FactReport) -> str:
         ("人工", execution_metrics("manual")),
         ("合计", execution_metrics("overall")),
     ]
-    execution_rows = [
-        row for row in execution_rows
-        if row[0] == "合计" or row[1]["total"] > 0
-    ]
+    execution_rows = [row for row in execution_rows if row[0] == "合计" or row[1]["total"] > 0]
     execution_table_rows = "".join(
         "<tr" + (" class='ai-execution-total'" if label == "合计" else "") + ">"
         f"<th scope='row'>{label}</th>"
@@ -702,10 +697,7 @@ def _render_ai(report: FactReport) -> str:
     ]
     for title, entries in _analysis_text_sections(report):
         rendered = "".join(f"<li>{_escape(entry)}</li>" for entry in entries)
-        parts.append(
-            f"<section class='ai-block'><h3>{_escape(title)}</h3>"
-            f"<ul>{rendered}</ul></section>"
-        )
+        parts.append(f"<section class='ai-block'><h3>{_escape(title)}</h3><ul>{rendered}</ul></section>")
 
     details = _analysis_full_details(report)
     directions = details["directions"]
@@ -725,7 +717,8 @@ def _render_ai(report: FactReport) -> str:
             for item in group_items:
                 modules = (
                     "<p class='ai-evidence'>关联模块：" + _escape("、".join(item["modules"])) + "</p>"
-                    if item["modules"] else ""
+                    if item["modules"]
+                    else ""
                 )
                 rendered_directions.append(
                     "<li class='ai-direction'>"
@@ -739,7 +732,9 @@ def _render_ai(report: FactReport) -> str:
             direction_parts.append(
                 f"<details class='ai-priority-details'{open_attribute}>"
                 f"<summary>{_escape(label)}（{len(group_items)} 项）</summary>"
-                + "<ol class='ai-direction-list'>" + "".join(rendered_directions) + "</ol></details>"
+                + "<ol class='ai-direction-list'>"
+                + "".join(rendered_directions)
+                + "</ol></details>"
             )
         parts.append(
             f"<section class='ai-full-directions'><h4>重点测试方向（{len(directions)} 项）</h4>"
@@ -751,15 +746,11 @@ def _render_ai(report: FactReport) -> str:
         detail_parts = []
         if additional:
             detail_parts.append(
-                "<h4>补充验证建议</h4><ul>"
-                + "".join(f"<li>{_escape(item)}</li>" for item in additional)
-                + "</ul>"
+                "<h4>补充验证建议</h4><ul>" + "".join(f"<li>{_escape(item)}</li>" for item in additional) + "</ul>"
             )
         if regression:
             detail_parts.append(
-                "<h4>回归建议</h4><ul>"
-                + "".join(f"<li>{_escape(item)}</li>" for item in regression)
-                + "</ul>"
+                "<h4>回归建议</h4><ul>" + "".join(f"<li>{_escape(item)}</li>" for item in regression) + "</ul>"
             )
         summary = f"展开补充验证与回归建议（{len(additional)} 项补充验证、{len(regression)} 项回归建议）"
         parts.append(
@@ -788,9 +779,7 @@ def _humanize_analysis_text(value: str, snapshot: dict[str, object]) -> str:
     for index, issue in enumerate(snapshot.get("cross_module_issues", [])):
         labels[f"cross_issue:{index}"] = str(issue.get("message") or "跨模块问题")
     for item in snapshot.get("historical_reports", []):
-        labels[f"history_report:{item.get('report_id')}"] = (
-            f"{item.get('product_version') or ''} 历史测试报告"
-        )
+        labels[f"history_report:{item.get('report_id')}"] = f"{item.get('product_version') or ''} 历史测试报告"
     result = value
     for reference, label in sorted(labels.items(), key=lambda pair: len(pair[0]), reverse=True):
         result = result.replace(reference, label)
@@ -808,8 +797,6 @@ def _analysis_status_message(report: FactReport) -> str:
     if report.analysis.status == "failed" and error.get("kind") == "timeout":
         return "AI 分析未完成：模型请求超时。"
     return report.analysis.message
-
-
 
 
 STYLE = """
@@ -899,7 +886,6 @@ li{margin:5px 0}
 @media(max-width:760px){.method-summary-grid{grid-template-columns:minmax(0,1fr)}body{padding:0}.report-document{padding:22px 16px;border:0}.report-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.test-record-head{display:grid}.detail-table,.detail-table tbody,.detail-table tr,.detail-table td{display:block;width:100%}.detail-table thead{display:none}.detail-table td{border-bottom:0}.detail-table td:last-child{border-bottom:1px solid var(--line)}.toc{position:sticky;top:0;float:right;margin:8px 8px 0 0}}
 @media print{body{padding:0;background:#fff}.report-document{max-width:none;border:0;box-shadow:none;padding:0}.toc{display:none}.report-section,.module-section,.test-record{break-inside:avoid}}
 """
-
 
 
 STYLE += """
@@ -999,17 +985,21 @@ STYLE += """
   .report-item-meta,.report-detail-table,.report-summary-table{break-inside:avoid}
 }
 """
+
+
 def render_html(report: FactReport) -> str:
     data = report.snapshot
     basic = data["basic_information"]
     sections = _report_sections(data)
     profile_lines = _profile_lines(basic.get("product_profile"))
-    source_files = list(dict.fromkeys(
-        str(record.get("source_filename") or "").strip()
-        for module in data.get("modules", [])
-        for record in module.get("records", [])
-        if str(record.get("source_filename") or "").strip()
-    ))
+    source_files = list(
+        dict.fromkeys(
+            str(record.get("source_filename") or "").strip()
+            for module in data.get("modules", [])
+            for record in module.get("records", [])
+            if str(record.get("source_filename") or "").strip()
+        )
+    )
     project_context_rows = []
     for label, key in (
         ("项目说明", "project_description"),
@@ -1019,25 +1009,29 @@ def render_html(report: FactReport) -> str:
     ):
         value = str(basic.get(key) or "").strip()
         if value:
-            project_context_rows.append(
-                f"<div><dt>{_escape(label)}</dt><dd>{_escape(value)}</dd></div>"
-            )
-    project_context_rows.extend(
-        f"<div><dt>产品画像</dt><dd>{_escape(line)}</dd></div>"
-        for line in profile_lines
-    )
+            project_context_rows.append(f"<div><dt>{_escape(label)}</dt><dd>{_escape(value)}</dd></div>")
+    project_context_rows.extend(f"<div><dt>产品画像</dt><dd>{_escape(line)}</dd></div>" for line in profile_lines)
     if source_files:
         files_text = "、".join(source_files[:10])
         if len(source_files) > 10:
             files_text += f"等 {len(source_files)} 个文件"
-        project_context_rows.append(
-            f"<div><dt>测试用例来源文件</dt><dd>{_escape(files_text)}</dd></div>"
+        project_context_rows.append(f"<div><dt>测试用例来源文件</dt><dd>{_escape(files_text)}</dd></div>")
+    attachments = list(
+        dict.fromkeys(
+            str(item.filename or "").strip()
+            for item in report.attachment_summary.attachments
+            if str(item.filename or "").strip()
         )
+    )
+    if attachments:
+        attachment_items = "、".join(attachments)
+        project_context_rows.append(f"<div><dt>报告附件</dt><dd>{_escape(attachment_items)}</dd></div>")
     project_context_html = (
         "<section class='report-section report-context' id='project-context'>"
         "<h2>项目与版本背景</h2><details><summary>查看项目说明、版本信息及来源资料</summary>"
         "<dl>" + "".join(project_context_rows) + "</dl></details></section>"
-        if project_context_rows else ""
+        if project_context_rows
+        else ""
     )
     toc_domains = "".join(
         f"<li><a href='#domain-{_escape(domain.get('key', 'unknown'))}'>"
@@ -1047,7 +1041,7 @@ def render_html(report: FactReport) -> str:
     toc_context = "<li><a href='#project-context'>项目与版本背景</a></li>" if project_context_html else ""
     return f"""<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>{_escape(basic.get('project_name', ''))} · {_escape(basic.get('product_name', ''))} 最终测试报告</title><style>{STYLE}</style></head>
+<title>{_escape(basic.get("project_name", ""))} · {_escape(basic.get("product_name", ""))} 最终测试报告</title><style>{STYLE}</style></head>
 <body>
 <details class="toc"><summary>报告目录</summary><ol>
 <li><a href="#overview">测试项目总览</a></li>{toc_context}{toc_domains}
@@ -1056,13 +1050,13 @@ def render_html(report: FactReport) -> str:
 <main class="report-document">
 <header class="report-header">
 <p class="report-kicker">ORIGIN FOUNDRY · TEST REPORT</p>
-<h1>{_escape(basic.get('project_name', ''))} · {_escape(basic.get('product_name', ''))} 最终测试报告</h1>
+<h1>{_escape(basic.get("project_name", ""))} · {_escape(basic.get("product_name", ""))} 最终测试报告</h1>
 <div class="report-meta">
-<span>产品版本：{_escape(basic.get('product_version', '未记录'))}</span>
-<span>测试平台：{_escape(profile_lines[0].replace('测试平台：', '') if profile_lines else '未记录')}</span>
-<span>测试组：{_escape(basic.get('test_group', '未记录'))}</span>
-<span>数据来源：{_escape(basic.get('contains', '未记录'))}</span>
-<span>报告生成时间：{_escape(_format_datetime(basic.get('generated_at')) or '未记录')}</span>
+<span>产品版本：{_escape(basic.get("product_version", "未记录"))}</span>
+<span>测试平台：{_escape(profile_lines[0].replace("测试平台：", "") if profile_lines else "未记录")}</span>
+<span>测试组：{_escape(basic.get("test_group", "未记录"))}</span>
+<span>数据来源：{_escape(basic.get("contains", "未记录"))}</span>
+<span>报告生成时间：{_escape(_format_datetime(basic.get("generated_at")) or "未记录")}</span>
 </div>
 </header>
 {project_context_html}
