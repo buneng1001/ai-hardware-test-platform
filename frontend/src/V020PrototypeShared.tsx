@@ -8,6 +8,9 @@ export type ScreenKey = "home" | "projects" | "workspace" | "manual";
 export type CaseView = "requirements" | "source" | "automation";
 export type CaseModuleFilter = "all" | "录制功能" | "电源管理";
 
+export const REGRESSION_OVERVIEW_EXPAND_EVENT =
+  "v030-regression-overview-expand";
+
 /**
  * 冻结版工作区实际需要的上下文。
  * 早期原型曾在这里挂大量本地样例状态，现已由真实接口页面取代，只保留当前用到的部分。

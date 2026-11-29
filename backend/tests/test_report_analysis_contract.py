@@ -128,7 +128,6 @@ def test_professional_analysis_prompt_adapts_to_object_and_requires_a_real_quali
             "content 最多用一句话说明本批依据",
             "不得在单批输出中总结整个项目",
             "总体评价分区",
-
             "质量状态由程序依据事实记录计算",
             "module:N 或 record:N:M",
             "正文必须使用自然语言",
@@ -137,6 +136,8 @@ def test_professional_analysis_prompt_adapts_to_object_and_requires_a_real_quali
             "避免堆砌参数名、字段名和用例编号",
         ):
             assert requirement in prompt
+
+
 def test_mock_report_analysis_emits_module_specific_regression_seeds():
     output = build_mock_analysis(
         {
@@ -197,39 +198,51 @@ def test_simulation_mode_and_profile_references_survive_batching():
 
 def test_overall_evaluation_acknowledges_verified_results_and_does_not_hide_real_failures():
     raw = output()
-    raw["verified_strengths"] = [{
-        "content": "蓝牙连接的人工测试已通过。",
-        "evidence_refs": ["record:0:0"],
-    }]
-    raw["test_directions"] = [{
-        "dimension": "reliability",
-        "priority": "high",
-        "title": "录制恢复",
-        "coverage_gap": "异常恢复场景仍有缺口",
-        "risk": "录制中断后可能无法恢复",
-        "direction": "补齐异常中断后的恢复验证",
-        "evidence_refs": ["record:0:1"],
-    }]
-    stored = professional_to_stored(
-        validate_professional_output(raw, {"stage_progress", "record:0:0", "record:0:1"})
-    )
+    raw["verified_strengths"] = [
+        {
+            "content": "蓝牙连接的人工测试已通过。",
+            "evidence_refs": ["record:0:0"],
+        }
+    ]
+    raw["test_directions"] = [
+        {
+            "dimension": "reliability",
+            "priority": "high",
+            "title": "录制恢复",
+            "coverage_gap": "异常恢复场景仍有缺口",
+            "risk": "录制中断后可能无法恢复",
+            "direction": "补齐异常中断后的恢复验证",
+            "evidence_refs": ["record:0:1"],
+        }
+    ]
+    stored = professional_to_stored(validate_professional_output(raw, {"stage_progress", "record:0:0", "record:0:1"}))
     result = synthesize_overall_evaluation(
         stored,
         {
             "execution_context": {},
             "modules": [
-                {"name": "蓝牙连接", "records": [{
-                    "ref": "record:0:0",
-                    "case_number": "BT-001",
-                    "source": "人工",
-                    "status": "passed",
-                }]},
-                {"name": "录制恢复", "records": [{
-                    "ref": "record:0:1",
-                    "case_number": "REC-001",
-                    "source": "人工",
-                    "status": "failed",
-                }]},
+                {
+                    "name": "蓝牙连接",
+                    "records": [
+                        {
+                            "ref": "record:0:0",
+                            "case_number": "BT-001",
+                            "source": "人工",
+                            "status": "passed",
+                        }
+                    ],
+                },
+                {
+                    "name": "录制恢复",
+                    "records": [
+                        {
+                            "ref": "record:0:1",
+                            "case_number": "REC-001",
+                            "source": "人工",
+                            "status": "failed",
+                        }
+                    ],
+                },
             ],
         },
     )
@@ -254,31 +267,33 @@ def test_conflicting_automation_and_manual_facts_are_not_promoted_to_a_product_f
         stored,
         {
             "execution_context": {},
-            "modules": [{
-                "name": "视频录制",
-                "records": [
-                    {
-                        "ref": "record:0:0",
-                        "module": "视频录制",
-                        "case_number": "REC-001",
-                        "title": "连续录制",
-                        "test_item": "录制完整性",
-                        "source": "自动化",
-                        "status": "failed",
-                        "result_consistency": "自动化与人工结果不一致",
-                    },
-                    {
-                        "ref": "record:0:1",
-                        "module": "视频录制",
-                        "case_number": "REC-001",
-                        "title": "连续录制",
-                        "test_item": "录制完整性",
-                        "source": "人工",
-                        "status": "passed",
-                        "result_consistency": "自动化与人工结果不一致",
-                    },
-                ],
-            }],
+            "modules": [
+                {
+                    "name": "视频录制",
+                    "records": [
+                        {
+                            "ref": "record:0:0",
+                            "module": "视频录制",
+                            "case_number": "REC-001",
+                            "title": "连续录制",
+                            "test_item": "录制完整性",
+                            "source": "自动化",
+                            "status": "failed",
+                            "result_consistency": "自动化与人工结果不一致",
+                        },
+                        {
+                            "ref": "record:0:1",
+                            "module": "视频录制",
+                            "case_number": "REC-001",
+                            "title": "连续录制",
+                            "test_item": "录制完整性",
+                            "source": "人工",
+                            "status": "passed",
+                            "result_consistency": "自动化与人工结果不一致",
+                        },
+                    ],
+                }
+            ],
         },
     )
 
@@ -292,24 +307,24 @@ def test_conflicting_automation_and_manual_facts_are_not_promoted_to_a_product_f
 
 
 def test_simulation_failure_cannot_be_presented_as_a_real_product_failure():
-    stored = professional_to_stored(
-        validate_professional_output(output(), {"stage_progress", "record:0:0"})
-    )
+    stored = professional_to_stored(validate_professional_output(output(), {"stage_progress", "record:0:0"}))
     result = synthesize_overall_evaluation(
         stored,
         {
-            "execution_context": {
-                "automation_execution": {"execution_mode": "data_driven_simulation"}
-            },
-            "modules": [{
-                "name": "图像帧率",
-                "records": [{
-                    "ref": "record:0:0",
-                    "case_number": "IMG-FPS-001",
-                    "source": "自动化",
-                    "status": "failed",
-                }],
-            }],
+            "execution_context": {"automation_execution": {"execution_mode": "data_driven_simulation"}},
+            "modules": [
+                {
+                    "name": "图像帧率",
+                    "records": [
+                        {
+                            "ref": "record:0:0",
+                            "case_number": "IMG-FPS-001",
+                            "source": "自动化",
+                            "status": "failed",
+                        }
+                    ],
+                }
+            ],
         },
     )
 
@@ -322,22 +337,24 @@ def test_simulation_failure_cannot_be_presented_as_a_real_product_failure():
 
 
 def test_all_passed_manual_scope_is_acknowledged_without_claiming_whole_product_quality():
-    stored = professional_to_stored(
-        validate_professional_output(output(), {"stage_progress", "record:0:0"})
-    )
+    stored = professional_to_stored(validate_professional_output(output(), {"stage_progress", "record:0:0"}))
     result = synthesize_overall_evaluation(
         stored,
         {
             "execution_context": {},
-            "modules": [{
-                "name": "设备连接",
-                "records": [{
-                    "ref": "record:0:0",
-                    "case_number": "CONN-001",
-                    "source": "人工",
-                    "status": "passed",
-                }],
-            }],
+            "modules": [
+                {
+                    "name": "设备连接",
+                    "records": [
+                        {
+                            "ref": "record:0:0",
+                            "case_number": "CONN-001",
+                            "source": "人工",
+                            "status": "passed",
+                        }
+                    ],
+                }
+            ],
         },
     )
 
@@ -348,9 +365,7 @@ def test_all_passed_manual_scope_is_acknowledged_without_claiming_whole_product_
 
 
 def test_overall_evaluation_names_the_actual_product_and_version():
-    stored = professional_to_stored(
-        validate_professional_output(output(), {"stage_progress", "record:0:0"})
-    )
+    stored = professional_to_stored(validate_professional_output(output(), {"stage_progress", "record:0:0"}))
     result = synthesize_overall_evaluation(
         stored,
         {
@@ -360,15 +375,19 @@ def test_overall_evaluation_names_the_actual_product_and_version():
                 "product_version": "EVT1",
             },
             "execution_context": {},
-            "modules": [{
-                "name": "视频录制",
-                "records": [{
-                    "ref": "record:0:0",
-                    "case_number": "REC-001",
-                    "source": "人工",
-                    "status": "passed",
-                }],
-            }],
+            "modules": [
+                {
+                    "name": "视频录制",
+                    "records": [
+                        {
+                            "ref": "record:0:0",
+                            "case_number": "REC-001",
+                            "source": "人工",
+                            "status": "passed",
+                        }
+                    ],
+                }
+            ],
         },
     )
 
@@ -384,29 +403,31 @@ def test_saved_analysis_is_resynthesized_from_its_fact_snapshot_without_another_
     input_snapshot = {
         "project_context": {"project_name": "头环项目", "product_name": "数采头环", "product_version": "EVT1"},
         "execution_context": {},
-        "modules": [{
-            "name": "视频录制",
-            "records": [
-                {
-                    "ref": "record:0:0",
-                    "module": "视频录制",
-                    "case_number": "REC-001",
-                    "title": "连续录制",
-                    "test_item": "文件完整性",
-                    "source": "人工",
-                    "status": "passed",
-                },
-                {
-                    "ref": "record:0:1",
-                    "module": "视频录制",
-                    "case_number": "REC-002",
-                    "title": "异常恢复",
-                    "test_item": "异常恢复",
-                    "source": "人工",
-                    "status": "blocked",
-                },
-            ],
-        }],
+        "modules": [
+            {
+                "name": "视频录制",
+                "records": [
+                    {
+                        "ref": "record:0:0",
+                        "module": "视频录制",
+                        "case_number": "REC-001",
+                        "title": "连续录制",
+                        "test_item": "文件完整性",
+                        "source": "人工",
+                        "status": "passed",
+                    },
+                    {
+                        "ref": "record:0:1",
+                        "module": "视频录制",
+                        "case_number": "REC-002",
+                        "title": "异常恢复",
+                        "test_item": "异常恢复",
+                        "source": "人工",
+                        "status": "blocked",
+                    },
+                ],
+            }
+        ],
     }
     connection = sqlite3.connect(":memory:")
     connection.row_factory = sqlite3.Row
@@ -425,34 +446,40 @@ def test_saved_analysis_is_resynthesized_from_its_fact_snapshot_without_another_
 
 
 def test_analysis_input_includes_selected_case_requirements_and_source_traceability():
-    data, refs = analysis_input({
-        "modules": [{
-            "name": "图像输出",
-            "conclusion": "通过",
-            "counts": {},
-            "records": [{
-                "case_number": "IMG-001",
-                "title": "四路视频输出",
-                "test_item": "分辨率一致性",
-                "test_type": "manual",
-                "case_type": "功能",
-                "priority": "high",
-                "test_environment": "实验室",
-                "preconditions": "四路相机均已连接",
-                "input": "3840×2160",
-                "expected_result": "四路输出分辨率一致",
-                "source_filename": "EVT1_图像测试用例.xlsx",
-                "source": "人工",
-                "status": "passed",
-                "message": "四路输出一致",
-                "result_consistency": "",
-            }],
-        }],
-        "cross_module_issues": [],
-        "stage_progress": {"conclusion": "事实"},
-        "scope_overview": {},
-        "basic_information": {},
-    })
+    data, refs = analysis_input(
+        {
+            "modules": [
+                {
+                    "name": "图像输出",
+                    "conclusion": "通过",
+                    "counts": {},
+                    "records": [
+                        {
+                            "case_number": "IMG-001",
+                            "title": "四路视频输出",
+                            "test_item": "分辨率一致性",
+                            "test_type": "manual",
+                            "case_type": "功能",
+                            "priority": "high",
+                            "test_environment": "实验室",
+                            "preconditions": "四路相机均已连接",
+                            "input": "3840×2160",
+                            "expected_result": "四路输出分辨率一致",
+                            "source_filename": "EVT1_图像测试用例.xlsx",
+                            "source": "人工",
+                            "status": "passed",
+                            "message": "四路输出一致",
+                            "result_consistency": "",
+                        }
+                    ],
+                }
+            ],
+            "cross_module_issues": [],
+            "stage_progress": {"conclusion": "事实"},
+            "scope_overview": {},
+            "basic_information": {},
+        }
+    )
     record = data["modules"][0]["records"][0]
     assert record["expected_result"] == "四路输出分辨率一致"
     assert record["preconditions"] == "四路相机均已连接"
@@ -574,11 +601,20 @@ def test_catalog_only_current_version_and_no_execution_fields():
             (3, 12, "C", "另一版本", "其他", "功能", "其他", "passed"),
         ],
     )
-    data = {"modules": [{"name": "按键", "records": [{
-        "case_number": "A",
-        "status": "passed",
-        "source_filename": "按键测试用例.xlsx",
-    }]}]}
+    data = {
+        "modules": [
+            {
+                "name": "按键",
+                "records": [
+                    {
+                        "case_number": "A",
+                        "status": "passed",
+                        "source_filename": "按键测试用例.xlsx",
+                    }
+                ],
+            }
+        ]
+    }
     result = source_catalog_context(connection, 11, data)
     assert result["defined_count"] == 2
     assert result["matching_report_number_count"] == 1

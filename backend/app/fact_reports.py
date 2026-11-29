@@ -60,7 +60,9 @@ def _source_case_snapshot(case: dict[str, object]) -> dict[str, object]:
         "test_type": str(case.get("test_type", "") or ""),
         "case_type": str(case.get("case_type", "") or ""),
         "pre_test_notes": str(case.get("pre_test_notes") or case.get("source_pre_test_notes") or ""),
-        "planned_execution_time": str(case.get("planned_execution_time") or case.get("source_planned_execution_time") or ""),
+        "planned_execution_time": str(
+            case.get("planned_execution_time") or case.get("source_planned_execution_time") or ""
+        ),
         "data_packages": case.get("data_packages") if isinstance(case.get("data_packages"), list) else [],
     }
 
@@ -304,11 +306,13 @@ def _build_snapshot(connection: sqlite3.Connection, group_id: int, command: Fact
             )
 
     all_records = automation_records + manual_records
-    source_import_ids = sorted({
-        item["source_import_record_id"]
-        for item in all_records
-        if isinstance(item.get("source_import_record_id"), int)
-    })
+    source_import_ids = sorted(
+        {
+            item["source_import_record_id"]
+            for item in all_records
+            if isinstance(item.get("source_import_record_id"), int)
+        }
+    )
     if source_import_ids:
         placeholders = ",".join("?" for _ in source_import_ids)
         import_rows = connection.execute(

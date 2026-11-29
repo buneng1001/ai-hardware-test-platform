@@ -160,7 +160,9 @@ export function V030ReportTaskMonitor() {
           } catch {
             if (live) setProgress(null);
           }
-        } else if (tracked.current?.operation_type === "intelligent_regression") {
+        } else if (
+          tracked.current?.operation_type === "intelligent_regression"
+        ) {
           setProgress(null);
           try {
             const currentProgress = await getIntelligentRegressionProgress(
@@ -293,7 +295,7 @@ export function V030ReportTaskMonitor() {
   const phaseLabel =
     active?.operation_type === "intelligent_regression"
       ? regressionProgress
-        ? regressionPhaseLabels[regressionProgress.phase] ?? "智能回归处理中"
+        ? (regressionPhaseLabels[regressionProgress.phase] ?? "智能回归处理中")
         : "正在读取任务状态"
       : "";
 

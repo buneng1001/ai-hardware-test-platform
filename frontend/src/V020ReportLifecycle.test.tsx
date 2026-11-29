@@ -37,7 +37,6 @@ function baseState() {
   };
 }
 
-
 test("最终报告按测试报告结构展示项目总览、测试条件、实际结果和备注", async () => {
   stubReportApi({
     ...baseState(),
@@ -60,14 +59,26 @@ test("最终报告按测试报告结构展示项目总览、测试条件、实�
   expect(
     within(dialog).getByRole("heading", { name: "一、软件功能测试" }),
   ).toBeVisible();
-  expect(within(dialog).getByText("试验条件", { selector: "th" })).toBeVisible();
-  expect(within(dialog).getByText("试验结果", { selector: "th" })).toBeVisible();
+  expect(
+    within(dialog).getByText("试验条件", { selector: "th" }),
+  ).toBeVisible();
+  expect(
+    within(dialog).getByText("试验结果", { selector: "th" }),
+  ).toBeVisible();
   expect(within(dialog).getByText("备注", { selector: "th" })).toBeVisible();
   expect(within(dialog).getByText("前置条件")).toBeVisible();
   expect(within(dialog).getByText("测试步骤")).toBeVisible();
   expect(within(dialog).getByText("预期结果")).toBeVisible();
-  expect(within(moduleDetails as HTMLElement).getByText("检测到视频丢帧，未满足用例预期。")).toBeVisible();
-  expect(within(moduleDetails as HTMLElement).getByText("需要进一步确认异常出现的时间段。")).toBeVisible();
+  expect(
+    within(moduleDetails as HTMLElement).getByText(
+      "检测到视频丢帧，未满足用例预期。",
+    ),
+  ).toBeVisible();
+  expect(
+    within(moduleDetails as HTMLElement).getByText(
+      "需要进一步确认异常出现的时间段。",
+    ),
+  ).toBeVisible();
   expect(within(dialog).queryByText("record:0:0")).toBeNull();
 });
 
@@ -127,7 +138,8 @@ test("报告预览不展示附件附录或附件清理管理区，原始附件�
   expect(
     callsOf(fetchMock).some(
       ([input, init]) =>
-        String(input).includes("/used-attachments") && init?.method === "DELETE",
+        String(input).includes("/used-attachments") &&
+        init?.method === "DELETE",
     ),
   ).toBe(false);
   expect(

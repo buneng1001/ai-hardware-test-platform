@@ -1,7 +1,7 @@
 """Render fact reports as readable, test-engineering reports."""
 
-from html import escape
 import re
+from html import escape
 
 from app.fact_report_models import FactReport
 from app.fact_report_structure import build_report_sections
@@ -30,6 +30,17 @@ def _format_datetime(value: object) -> str:
     if not text:
         return ""
     return text[:16].replace("T", " ")
+
+
+def _rate_text(block: object) -> str:
+    if not isinstance(block, dict) or not block:
+        return "无数据"
+    rate = block.get("rate")
+    rate_text = f"{rate}%" if rate is not None else "无可统计结果"
+    return (
+        f"{rate_text}（通过 {block.get('passed', 0)} / 已测 {block.get('tested', 0)}，"
+        f"未执行 {block.get('not_executed', 0)}）"
+    )
 
 
 def _profile_lines(profile: object) -> list[str]:
@@ -465,6 +476,22 @@ def render_text(report: FactReport) -> str:
                 if item.get("consistency_note"):
                     lines.append(f"结果一致性说明：{item['consistency_note']}")
 
+    historical_reports = data.get("historical_reports", [])
+    if historical_reports:
+        lines.extend(["", "历史报告对照（独立统计，不计入当前版本）"])
+        for source in historical_reports:
+            statistics = source.get("statistics_snapshot")
+            statistics = statistics if isinstance(statistics, dict) else {}
+            pass_rate = statistics.get("pass_rate")
+            pass_rate = pass_rate if isinstance(pass_rate, dict) else {}
+            overall = pass_rate.get("overall")
+            lines.append(
+                f"- 报告 #{source.get('report_id', '未记录')}｜版本 {source.get('product_version') or '未记录'}｜"
+                f"测试组 {source.get('test_group') or '未记录'}｜"
+                f"生成时间 {_format_datetime(source.get('generated_at')) or '未记录'}｜"
+                f"独立通过率 {_rate_text(overall)}"
+            )
+
     lines.extend(["", "AI 测试分析", _analysis_status_message(report)])
     if report.analysis.output:
         output = report.analysis.output
@@ -652,7 +679,10 @@ def _render_ai(report: FactReport) -> str:
         "met": "本轮纳入报告的执行记录均通过；该结论仅适用于本报告选定范围。",
         "conditional": "本轮结果满足部分条件，但仍存在需要按条件跟进的事项。",
         "not_met": "本轮存在可信的非模拟执行失败记录，相关测试要求尚未达成。",
-        "undetermined": "这里的“未达标”指本轮验证证据或覆盖尚未闭环，不代表已经确认产品质量不合格；模拟失败、未执行和结果不一致均需进一步核实。",
+        "undetermined": (
+            "这里的“未达标”指本轮验证证据或覆盖尚未闭环，不代表已经确认产品质量不合格；"
+            "模拟失败、未执行和结果不一致均需进一步核实。"
+        ),
     }.get(quality_status, "当前证据不足以确定本轮质量状态。")
     pass_rate = report.snapshot.get("pass_rate")
     pass_rate = pass_rate if isinstance(pass_rate, dict) else {}
@@ -682,16 +712,23 @@ def _render_ai(report: FactReport) -> str:
         "<thead><tr><th>记录来源</th><th>记录总数</th><th>通过</th><th>失败</th><th>阻塞</th><th>未执行</th></tr></thead>"
         f"<tbody>{execution_table_rows}</tbody></table></div>"
     )
+    scope_content = _humanize_analysis_text(output.stage_recommendation.content, report.snapshot)
+    scope_content = re.sub(
+        r"本轮纳入报告的执行记录共\s*\d+\s*项[：:][^。！？]*[。！？]?",
+        "",
+        scope_content,
+    ).strip()
     parts = [
         f"<p class='ai-status'>{_escape(status_message)}</p>",
         "<section class='ai-block ai-overall'><h3>整体测试评价</h3>",
         "<div class='ai-quality-row'><strong>本轮测试结论</strong>"
         f"<span class='quality-badge {quality_class}'>{_escape(quality_label)}</span></div>",
-        f"<p class='ai-overall-summary'>{_escape(_humanize_analysis_text(output.stage_recommendation.suggestion, report.snapshot))}</p>",
+        f"<p class='ai-overall-summary'>"
+        f"{_escape(_humanize_analysis_text(output.stage_recommendation.suggestion, report.snapshot))}</p>",
         f"<p class='ai-verdict-note'>{_escape(quality_explanation)}</p>",
         "<div class='ai-overall-scope'><strong>本轮范围与执行情况</strong>",
         execution_table,
-        f"<p class='ai-overall-scope-note'>{_escape(re.sub(r'本轮纳入报告的执行记录共\s*\d+\s*项[：:][^。！？]*[。！？]?', '', _humanize_analysis_text(output.stage_recommendation.content, report.snapshot)).strip())}</p>",
+        f"<p class='ai-overall-scope-note'>{_escape(scope_content)}</p>",
         "</div>",
         "</section>",
     ]
@@ -802,8 +839,10 @@ def _analysis_status_message(report: FactReport) -> str:
 STYLE = """
 :root{color-scheme:light;--ink:#243746;--muted:#5d7180;--line:#cbd6de;--head:#eaf0f4;--soft:#f6f8fa;--blue:#1e6f9f;--green:#18794e;--red:#b42332;--amber:#946200}
 *{box-sizing:border-box}
-body{margin:0;padding:28px 18px 64px;background:#eef2f5;color:var(--ink);font:14px/1.7 "Microsoft YaHei","PingFang SC",system-ui,sans-serif}
-.report-document{max-width:1240px;margin:0 auto;padding:clamp(24px,4vw,58px);background:#fff;border:1px solid #d5dee5;box-shadow:0 10px 35px rgba(24,44,60,.08)}
+body{margin:0;padding:28px 18px 64px;background:#eef2f5;color:var(--ink);
+font:14px/1.7 "Microsoft YaHei","PingFang SC",system-ui,sans-serif}
+.report-document{max-width:1240px;margin:0 auto;padding:clamp(24px,4vw,58px);
+background:#fff;border:1px solid #d5dee5;box-shadow:0 10px 35px rgba(24,44,60,.08)}
 .report-header{padding-bottom:24px;border-bottom:2px solid #31546b}
 .report-header h1{margin:0 0 8px;font-size:30px;line-height:1.3;color:#18364a}
 .report-subtitle{margin:0;color:var(--muted)}
@@ -813,7 +852,11 @@ body{margin:0;padding:28px 18px 64px;background:#eef2f5;color:var(--ink);font:14
 .report-section>h3{margin:24px 0 10px;font-size:17px;color:#254b63}
 .report-summary{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin-top:20px}
 .method-summary-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
-#failed .issue-list,#blocked .issue-list{padding-left:0;list-style:none}#failed .issue-list li,#blocked .issue-list li{margin:8px 0;padding:10px 12px;border-left:3px solid #b86c58;background:#fafbfc}#failed .issue-list small,#blocked .issue-list small{display:block;margin-top:3px;color:#6b7d88;font-size:11px}#failed .issue-list p,#blocked .issue-list p{margin:5px 0 0}
+#failed .issue-list,#blocked .issue-list{padding-left:0;list-style:none}
+#failed .issue-list li,#blocked .issue-list li{margin:8px 0;padding:10px 12px;
+border-left:3px solid #b86c58;background:#fafbfc}
+#failed .issue-list small,#blocked .issue-list small{display:block;margin-top:3px;color:#6b7d88;font-size:11px}
+#failed .issue-list p,#blocked .issue-list p{margin:5px 0 0}
 .summary-stat{padding:12px 14px;border:1px solid var(--line);background:var(--soft)}
 .summary-stat span{display:block;color:var(--muted);font-size:12px}
 .summary-stat strong{display:block;margin-top:3px;font-size:21px;font-variant-numeric:tabular-nums}
@@ -829,8 +872,8 @@ thead th{background:#e6edf2;color:#314b5d;font-weight:700}
 .summary-table td:nth-child(2){width:70%}
 .summary-table td:nth-child(2) small{display:block;color:var(--muted);font-size:11px}
 .summary-table td:nth-child(2) strong{font-weight:650}
-.status{display:inline-block;padding:2px 9px;border:1px solid #c5d1d9;border-radius:4px;background:#f1f4f6;color:#455b69;font-size:12px;white-space:nowrap}
-.status-passed{border-color:#a8d7bd;background:#edf8f1;color:var(--green)}
+.status{display:inline-block;padding:2px 9px;border:1px solid #c5d1d9;border-radius:4px;
+background:#f1f4f6;color:#455b69;font-size:12px;white-space:nowrap}.status-passed{border-color:#a8d7bd;background:#edf8f1;color:var(--green)}
 .status-failed{border-color:#e5b7bd;background:#fff1f2;color:var(--red)}
 .status-pending{border-color:#e4d1a2;background:#fff8e8;color:var(--amber)}
 .module-section{margin-top:30px;break-inside:avoid}
@@ -879,13 +922,29 @@ li{margin:5px 0}
 .attachment-list{display:flex;flex-wrap:wrap;gap:8px;list-style:none;padding:0}
 .attachment-list li{padding:5px 10px;border:1px solid var(--line);background:var(--soft)}
 .toc{position:fixed;top:16px;right:16px;z-index:10;font-size:13px}
-.toc summary{padding:8px 13px;border:1px solid #b8c7d1;border-radius:7px;background:#fff;box-shadow:0 4px 14px rgba(20,34,50,.1);cursor:pointer}
-.toc ol{margin:0;padding:10px 16px 10px 30px;max-height:60vh;overflow:auto;border:1px solid #cbd5e1;background:#fff;box-shadow:0 8px 20px rgba(20,34,50,.12)}
+.toc summary{padding:8px 13px;border:1px solid #b8c7d1;border-radius:7px;
+background:#fff;box-shadow:0 4px 14px rgba(20,34,50,.1);cursor:pointer}
+.toc ol{margin:0;padding:10px 16px 10px 30px;max-height:60vh;overflow:auto;
+border:1px solid #cbd5e1;background:#fff;box-shadow:0 8px 20px rgba(20,34,50,.12)}
 .toc a{color:var(--blue);text-decoration:none}
 .toc a:hover{text-decoration:underline}
-@media(max-width:760px){.method-summary-grid{grid-template-columns:minmax(0,1fr)}body{padding:0}.report-document{padding:22px 16px;border:0}.report-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.test-record-head{display:grid}.detail-table,.detail-table tbody,.detail-table tr,.detail-table td{display:block;width:100%}.detail-table thead{display:none}.detail-table td{border-bottom:0}.detail-table td:last-child{border-bottom:1px solid var(--line)}.toc{position:sticky;top:0;float:right;margin:8px 8px 0 0}}
-@media print{body{padding:0;background:#fff}.report-document{max-width:none;border:0;box-shadow:none;padding:0}.toc{display:none}.report-section,.module-section,.test-record{break-inside:avoid}}
-"""
+@media(max-width:760px){
+.method-summary-grid{grid-template-columns:minmax(0,1fr)}
+body{padding:0}
+.report-document{padding:22px 16px;border:0}
+.report-summary{grid-template-columns:repeat(2,minmax(0,1fr))}
+.test-record-head{display:grid}
+.detail-table,.detail-table tbody,.detail-table tr,.detail-table td{display:block;width:100%}
+.detail-table thead{display:none}
+.detail-table td{border-bottom:0}
+.detail-table td:last-child{border-bottom:1px solid var(--line)}
+.toc{position:sticky;top:0;float:right;margin:8px 8px 0 0}
+}@media print{
+body{padding:0;background:#fff}
+.report-document{max-width:none;border:0;box-shadow:none;padding:0}
+.toc{display:none}
+.report-section,.module-section,.test-record{break-inside:avoid}
+}"""
 
 
 STYLE += """
@@ -900,17 +959,24 @@ STYLE += """
 .report-summary-table th:nth-child(1),.report-summary-table td:nth-child(1){width:17%;font-variant-numeric:tabular-nums}
 .report-summary-table th:nth-child(2),.report-summary-table td:nth-child(2){width:63%}
 .report-summary-table th:nth-child(3),.report-summary-table td:nth-child(3){width:20%}
+.historical-report-table{min-width:820px;table-layout:fixed;font-size:12px}
+.historical-report-table th:nth-child(1),.historical-report-table td:nth-child(1){
+width:8%;font-variant-numeric:tabular-nums}
+.historical-report-table th:nth-child(2),.historical-report-table td:nth-child(2){width:14%}
+.historical-report-table th:nth-child(3),.historical-report-table td:nth-child(3){width:22%}
+.historical-report-table th:nth-child(4),.historical-report-table td:nth-child(4){width:22%}
+.historical-report-table th:nth-child(5),.historical-report-table td:nth-child(5){width:34%}
 .report-summary-domain th{background:#e8eef2;color:#1f4962;font-size:14px}
 .report-summary-module th{background:#f3f6f8;color:#35576d;font-size:13px}
 .report-summary-number{font-variant-numeric:tabular-nums;color:#536c7b}
 .report-domain{margin-top:38px;scroll-margin-top:20px}
-.report-domain>h2{margin:0 0 22px;padding:0 0 10px;border-bottom:2px solid #31546b;color:#1d435b;font-size:clamp(21px,2vw,26px)}
-.report-module{margin:24px 0 0;scroll-margin-top:20px}
+.report-domain>h2{margin:0 0 22px;padding:0 0 10px;border-bottom:2px solid #31546b;
+color:#1d435b;font-size:clamp(21px,2vw,26px)}.report-module{margin:24px 0 0;scroll-margin-top:20px}
 .report-module>h3{margin:0 0 16px;padding:0 0 8px;border-bottom:1px solid #cbd6de;color:#315b74;font-size:18px}
-.report-test-item{margin:0 0 30px;padding:0 0 24px;border-bottom:1px solid #e0e6ea;scroll-margin-top:20px;break-inside:auto}
-.report-test-item>h4{margin:0 0 14px;color:#203e53;font-size:17px}
-.report-item-meta{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 22px;margin:0 0 18px;padding:13px 16px;border:1px solid #d5dee5;background:#f8fafb}
-.report-item-meta>div{min-width:0}
+.report-test-item{margin:0 0 30px;padding:0 0 24px;border-bottom:1px solid #e0e6ea;
+scroll-margin-top:20px;break-inside:auto}.report-test-item>h4{margin:0 0 14px;color:#203e53;font-size:17px}
+.report-item-meta{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 22px;
+margin:0 0 18px;padding:13px 16px;border:1px solid #d5dee5;background:#f8fafb}.report-item-meta>div{min-width:0}
 .report-item-meta dt{margin:0 0 2px;color:#526f82;font-size:12px;font-weight:750}
 .report-item-meta dd{margin:0;color:#344e60;white-space:pre-wrap;overflow-wrap:anywhere}
 .report-test-item>h5{margin:18px 0 8px;color:#315b74;font-size:14px}
@@ -928,8 +994,8 @@ STYLE += """
 .report-condition-list dd{margin:2px 0 0;white-space:pre-wrap}
 .report-result-status{margin:0 0 4px}
 .report-item-conclusion{margin:10px 0 0;color:#526b7a;font-size:13px;font-weight:700}
-.report-consistency-note{margin:7px 0 0;padding:8px 10px;border-left:3px solid #b68a42;background:#fff9ed;color:#72541d;font-size:12px}
-.report-ai-section{padding-top:10px;border-top:2px solid #31546b}
+.report-consistency-note{margin:7px 0 0;padding:8px 10px;border-left:3px solid #b68a42;
+background:#fff9ed;color:#72541d;font-size:12px}.report-ai-section{padding-top:10px;border-top:2px solid #31546b}
 .report-ai-disclaimer{color:#5d7180;font-size:12px}
 .report-context{margin:18px 0 26px;padding:14px 18px;border:1px solid #d8e1e8;border-radius:10px;background:#f8fafc}
 .report-context>h2{margin:0 0 8px;font-size:18px}
@@ -940,23 +1006,27 @@ STYLE += """
 .report-context dd{margin:0;color:#344e60;line-height:1.65;white-space:pre-wrap;overflow-wrap:anywhere}
 .ai-quality-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:10px 0 14px}
 .ai-quality-row>strong{color:#526b7a;font-size:13px}
-.quality-badge{display:inline-flex;align-items:center;padding:5px 11px;border-radius:999px;font-size:13px;font-weight:800}
-.quality-met{background:#e8f5ed;color:#246b42}
+.quality-badge{display:inline-flex;align-items:center;padding:5px 11px;border-radius:999px;
+font-size:13px;font-weight:800}.quality-met{background:#e8f5ed;color:#246b42}
 .quality-conditional{background:#fff3dc;color:#8a5b12}
 .quality-not-met{background:#fdebea;color:#a4312c}
 .quality-undetermined{background:#fff3dc;color:#805b1c}
 .ai-overall-summary{margin:0 0 10px;color:#203e53;font-size:16px;font-weight:750;line-height:1.7}
 .ai-overall-content{margin:0;color:#405a6c;line-height:1.8;white-space:pre-wrap;overflow-wrap:anywhere}
-.ai-verdict-note{margin:8px 0 14px;padding:9px 12px;border-left:3px solid #b68a42;background:#fff9ed;color:#72541d;font-size:13px;line-height:1.7}
+.ai-verdict-note{margin:8px 0 14px;padding:9px 12px;border-left:3px solid #b68a42;
+background:#fff9ed;color:#72541d;font-size:13px;line-height:1.7}
 .ai-overall-scope{margin-top:12px;padding:12px 14px;border:1px solid #d8e1e8;border-radius:7px;background:#f8fafc}
 .ai-overall-scope>strong{display:block;margin-bottom:4px;color:#526b7a;font-size:12px}
 .ai-overall-scope>p{margin:0;color:#405a6c;font-size:13px;line-height:1.7}
-.ai-execution-table-wrap{width:100%;min-width:0;overflow-x:auto;border:1px solid #d8e1e8;border-radius:6px;background:#fff}
+.ai-execution-table-wrap{width:100%;min-width:0;overflow-x:auto;border:1px solid #d8e1e8;
+border-radius:6px;background:#fff}
 .ai-execution-summary-table{width:100%;min-width:720px;border-collapse:collapse;table-layout:fixed;font-size:12px}
-.ai-execution-summary-table th,.ai-execution-summary-table td{padding:9px 11px;border:1px solid #d8e1e8;color:#405a6c;text-align:center;overflow-wrap:anywhere}
+.ai-execution-summary-table th,.ai-execution-summary-table td{padding:9px 11px;
+border:1px solid #d8e1e8;color:#405a6c;text-align:center;overflow-wrap:anywhere}
 .ai-execution-summary-table thead th{background:#eaf0f4;color:#29485d;font-weight:750}
 .ai-execution-summary-table tbody th{text-align:left;background:#f8fafb}
-.ai-execution-summary-table .ai-execution-total th,.ai-execution-summary-table .ai-execution-total td{background:#edf3f6;font-weight:750}
+.ai-execution-summary-table .ai-execution-total th,.ai-execution-summary-table .ai-execution-total td{
+background:#edf3f6;font-weight:750}
 @media(max-width:700px){.report-context dl{grid-template-columns:minmax(0,1fr)}}
 .report-appendix-block{margin:18px 0}
 .report-appendix-block h3{color:#315b74}
@@ -1033,18 +1103,47 @@ def render_html(report: FactReport) -> str:
         if project_context_rows
         else ""
     )
+    historical_reports = data.get("historical_reports", [])
+    historical_rows = []
+    for source in historical_reports:
+        statistics = source.get("statistics_snapshot")
+        statistics = statistics if isinstance(statistics, dict) else {}
+        pass_rate = statistics.get("pass_rate")
+        pass_rate = pass_rate if isinstance(pass_rate, dict) else {}
+        overall = pass_rate.get("overall")
+        historical_rows.append(
+            "<tr>"
+            f"<td>#{_escape(source.get('report_id'))}</td>"
+            f"<td>{_escape(source.get('product_version') or '未记录')}</td>"
+            f"<td>{_escape(source.get('test_group') or '未记录')}</td>"
+            f"<td>{_escape(_format_datetime(source.get('generated_at')) or '未记录')}</td>"
+            f"<td>{_escape(_rate_text(overall))}</td>"
+            "</tr>"
+        )
+    historical_report_html = (
+        "<section class='report-section' id='historical-reports'>"
+        "<h2>历史报告对照</h2>"
+        "<p class='muted'>历史报告数据按各自冻结快照独立展示，不计入当前版本的测试总数、通过率及结论。</p>"
+        "<div class='report-table-wrap'><table class='historical-report-table'>"
+        "<thead><tr><th>报告</th><th>版本</th><th>测试组</th><th>生成时间</th><th>独立通过率</th></tr></thead>"
+        "<tbody>" + "".join(historical_rows) + "</tbody></table></div></section>"
+        if historical_rows
+        else ""
+    )
     toc_domains = "".join(
         f"<li><a href='#domain-{_escape(domain.get('key', 'unknown'))}'>"
         f"{_escape(domain.get('numeral', ''))}、{_escape(domain.get('name', ''))}</a></li>"
         for domain in sections
     )
     toc_context = "<li><a href='#project-context'>项目与版本背景</a></li>" if project_context_html else ""
+    toc_historical = "<li><a href='#historical-reports'>历史报告对照</a></li>" if historical_report_html else ""
     return f"""<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>{_escape(basic.get("project_name", ""))} · {_escape(basic.get("product_name", ""))} 最终测试报告</title><style>{STYLE}</style></head>
+<title>{_escape(basic.get("project_name", ""))} · {_escape(basic.get("product_name", ""))} 最终测试报告</title>
+<style>{STYLE}</style></head>
 <body>
 <details class="toc"><summary>报告目录</summary><ol>
-<li><a href="#overview">测试项目总览</a></li>{toc_context}{toc_domains}
+<li><a href="#overview">测试项目总览</a></li>{toc_context}{toc_domains}{toc_historical}
 <li><a href="#ai">AI 测试分析</a></li>
 </ol></details>
 <main class="report-document">
@@ -1068,6 +1167,7 @@ def render_html(report: FactReport) -> str:
 </table></div>
 </section>
 {_render_report_domains(sections)}
+{historical_report_html}
 <section class="report-section report-ai-section" id="ai">
 <h2>AI 测试分析</h2>
 <p class="report-ai-disclaimer">本节为独立分析内容；测试事实、执行状态及测试结论以本报告记录为准。</p>

@@ -184,7 +184,9 @@ export function V020ReportAnalysisSection({
             ? "正在停止"
             : (statusLabels[analysis.status] ?? analysis.status)}
         </Status>
-        {statusMessage && <p role={failed ? "alert" : undefined}>{statusMessage}</p>}
+        {statusMessage && (
+          <p role={failed ? "alert" : undefined}>{statusMessage}</p>
+        )}
         <V030ReportProgress progress={analysis.progress} />
         {analysis.status === "pending" && (
           <p className="prototype-muted">
@@ -215,7 +217,10 @@ export function V020ReportAnalysisSection({
       </div>
       {analysis.status === "completed" && analysis.output && (
         <div className="prototype-report-ai-output">
-          <ProfessionalAnalysis output={analysis.output} snapshot={report.snapshot} />
+          <ProfessionalAnalysis
+            output={analysis.output}
+            snapshot={report.snapshot}
+          />
         </div>
       )}
       <div className="prototype-actions">
@@ -402,10 +407,7 @@ function humanizeAnalysisText(value: string, snapshot: FactReport["snapshot"]) {
   return result.replace(/[（(]\s*[）)]/g, "");
 }
 
-function humanizeScopeNote(
-  value: string,
-  snapshot: FactReport["snapshot"],
-) {
+function humanizeScopeNote(value: string, snapshot: FactReport["snapshot"]) {
   return humanizeAnalysisText(value, snapshot)
     .replace(/本轮纳入报告的执行记录共\s*\d+\s*项[：:][^。！？]*[。！？]?/g, "")
     .trim();
@@ -456,7 +458,9 @@ function ProfessionalAnalysis({
     { label: "合计", summary: snapshot.pass_rate.overall },
   ].filter((row) => row.label === "合计" || row.summary.total > 0);
   const itemKey = (record: (typeof records)[number]) =>
-    [record.module, record.case_number || record.title, record.test_item].join("::");
+    [record.module, record.case_number || record.title, record.test_item].join(
+      "::",
+    );
   const inconsistentItemKeys = new Set(
     records
       .filter((record) => Boolean(record.result_consistency?.trim()))
@@ -467,14 +471,16 @@ function ProfessionalAnalysis({
     {
       label: "自动化记录失败",
       value: records.filter(
-        (record) => record.source.includes("自动化") && record.status === "failed",
+        (record) =>
+          record.source.includes("自动化") && record.status === "failed",
       ).length,
       detail: "已选自动化记录中的失败项",
     },
     {
       label: "人工记录未执行",
       value: records.filter(
-        (record) => record.source.includes("人工") && record.status === "not_executed",
+        (record) =>
+          record.source.includes("人工") && record.status === "not_executed",
       ).length,
       detail: "已选人工记录中尚未执行的项目",
     },
@@ -542,7 +548,11 @@ function ProfessionalAnalysis({
     undetermined: "本轮验证未达标",
   };
   const qualityTone =
-    qualityStatus === "met" ? "good" : qualityStatus === "conditional" ? "normal" : "warn";
+    qualityStatus === "met"
+      ? "good"
+      : qualityStatus === "conditional"
+        ? "normal"
+        : "warn";
 
   const scopeNote = humanizeScopeNote(
     output.stage_recommendation.content,
@@ -568,20 +578,45 @@ function ProfessionalAnalysis({
 
   const overall = output.overall_evaluation;
   const mainIssues = overall
-    ? overall.main_issues.map((item) => humanizeAnalysisText(item.content, snapshot))
+    ? overall.main_issues.map((item) =>
+        humanizeAnalysisText(item.content, snapshot),
+      )
     : hasDirections
-      ? directions.slice(0, 5).map((item) => `${humanizeAnalysisText(item.title, snapshot)}：${humanizeAnalysisText(item.coverage_gap, snapshot)}`)
+      ? directions
+          .slice(0, 5)
+          .map(
+            (item) =>
+              `${humanizeAnalysisText(item.title, snapshot)}：${humanizeAnalysisText(item.coverage_gap, snapshot)}`,
+          )
       : [];
   const qualityRisks = overall
-    ? overall.quality_risks.map((item) => humanizeAnalysisText(item.content, snapshot))
+    ? overall.quality_risks.map((item) =>
+        humanizeAnalysisText(item.content, snapshot),
+      )
     : hasDirections
-      ? directions.slice(0, 5).map((item) => `${humanizeAnalysisText(item.title, snapshot)}：${humanizeAnalysisText(item.risk, snapshot)}`)
-      : output.risks.map((item) => humanizeAnalysisText(item.content, snapshot));
+      ? directions
+          .slice(0, 5)
+          .map(
+            (item) =>
+              `${humanizeAnalysisText(item.title, snapshot)}：${humanizeAnalysisText(item.risk, snapshot)}`,
+          )
+      : output.risks.map((item) =>
+          humanizeAnalysisText(item.content, snapshot),
+        );
   const nextSteps = overall
-    ? overall.next_steps.map((item) => humanizeAnalysisText(item.content, snapshot))
+    ? overall.next_steps.map((item) =>
+        humanizeAnalysisText(item.content, snapshot),
+      )
     : hasDirections
-      ? directions.slice(0, 5).map((item) => `${humanizeAnalysisText(item.title, snapshot)}：${humanizeAnalysisText(item.direction, snapshot)}`)
-      : output.additional_verifications.map((item) => humanizeAnalysisText(item.content, snapshot));
+      ? directions
+          .slice(0, 5)
+          .map(
+            (item) =>
+              `${humanizeAnalysisText(item.title, snapshot)}：${humanizeAnalysisText(item.direction, snapshot)}`,
+          )
+      : output.additional_verifications.map((item) =>
+          humanizeAnalysisText(item.content, snapshot),
+        );
 
   return (
     <div className="v030-professional-analysis">
@@ -593,7 +628,10 @@ function ProfessionalAnalysis({
           <Status tone={qualityTone}>{qualityLabels[qualityStatus]}</Status>
         </div>
         <p className="v030-analysis-overall-summary">
-          {humanizeAnalysisText(output.stage_recommendation.suggestion, snapshot)}
+          {humanizeAnalysisText(
+            output.stage_recommendation.suggestion,
+            snapshot,
+          )}
         </p>
         <p className="v030-analysis-table-note">{qualityExplanation}</p>
         <div className="v030-analysis-overall-content">
@@ -612,7 +650,14 @@ function ProfessionalAnalysis({
               </thead>
               <tbody>
                 {executionSummaryRows.map(({ label, summary }) => (
-                  <tr key={label} className={label === "合计" ? "v030-analysis-execution-total" : undefined}>
+                  <tr
+                    key={label}
+                    className={
+                      label === "合计"
+                        ? "v030-analysis-execution-total"
+                        : undefined
+                    }
+                  >
                     <th scope="row">{label}</th>
                     <td>{summary.total}</td>
                     <td>{summary.passed}</td>
@@ -624,9 +669,7 @@ function ProfessionalAnalysis({
               </tbody>
             </table>
           </div>
-          {scopeNote && (
-            <p className="v030-analysis-scope-note">{scopeNote}</p>
-          )}
+          {scopeNote && <p className="v030-analysis-scope-note">{scopeNote}</p>}
         </div>
       </section>
 
@@ -634,7 +677,9 @@ function ProfessionalAnalysis({
         number="02"
         title="已验证成果"
         tone="positive"
-        items={(output.verified_strengths ?? []).map((item) => humanizeAnalysisText(item.content, snapshot))}
+        items={(output.verified_strengths ?? []).map((item) =>
+          humanizeAnalysisText(item.content, snapshot),
+        )}
         emptyText="本轮选定记录中没有可单独确认的有效通过成果。"
       />
       <AnalysisSummarySection
@@ -675,8 +720,18 @@ function ProfessionalAnalysis({
               <tbody>
                 {crossModuleDirections.map((item, index) => (
                   <tr key={item.title + "-" + index}>
-                    <td><strong>{humanizeAnalysisText(item.title, snapshot)}</strong></td>
-                    <td>{[...new Set(evidenceModuleNames(item.evidence_refs, snapshot))].join("、")}</td>
+                    <td>
+                      <strong>
+                        {humanizeAnalysisText(item.title, snapshot)}
+                      </strong>
+                    </td>
+                    <td>
+                      {[
+                        ...new Set(
+                          evidenceModuleNames(item.evidence_refs, snapshot),
+                        ),
+                      ].join("、")}
+                    </td>
                     <td>{humanizeAnalysisText(item.risk, snapshot)}</td>
                     <td>{humanizeAnalysisText(item.direction, snapshot)}</td>
                   </tr>
@@ -686,7 +741,8 @@ function ProfessionalAnalysis({
           </div>
           {crossModuleCandidates.length > crossModuleDirections.length && (
             <p className="v030-analysis-table-note">
-              其余 {crossModuleCandidates.length - crossModuleDirections.length} 项关联方向保留在完整分析明细中。
+              其余 {crossModuleCandidates.length - crossModuleDirections.length}{" "}
+              项关联方向保留在完整分析明细中。
             </p>
           )}
         </section>
@@ -709,7 +765,8 @@ function ProfessionalAnalysis({
           )}
           {simulationMode && (
             <p className="v030-analysis-data-note">
-              本报告包含 data_driven_simulation 模拟执行记录。模拟结果可用于检查自动化流程，
+              本报告包含 data_driven_simulation
+              模拟执行记录。模拟结果可用于检查自动化流程，
               不能单独作为设备实机通过的证据。
             </p>
           )}
@@ -728,34 +785,60 @@ function ProfessionalAnalysis({
                   key={group.key}
                   open={group.key === "high"}
                 >
-                  <summary>{group.label}（{group.items.length} 项）</summary>
+                  <summary>
+                    {group.label}（{group.items.length} 项）
+                  </summary>
                   <ol className="v030-analysis-direction-list">
                     {group.items.map((item, index) => {
-                      const modules = [...new Set(evidenceModuleNames(item.evidence_refs, snapshot))];
+                      const modules = [
+                        ...new Set(
+                          evidenceModuleNames(item.evidence_refs, snapshot),
+                        ),
+                      ];
                       return (
                         <li key={item.title + "-" + index}>
                           <header>
-                            <strong>{humanizeAnalysisText(item.title, snapshot)}</strong>
-                            <span className={"v030-priority-badge v030-priority-badge--" + item.priority}>
+                            <strong>
+                              {humanizeAnalysisText(item.title, snapshot)}
+                            </strong>
+                            <span
+                              className={
+                                "v030-priority-badge v030-priority-badge--" +
+                                item.priority
+                              }
+                            >
                               {priorityLabels[item.priority]}
                             </span>
                           </header>
                           <dl>
                             <div>
                               <dt>关联模块</dt>
-                              <dd>{modules.length ? modules.join("、") : "未能定位到具体模块"}</dd>
+                              <dd>
+                                {modules.length
+                                  ? modules.join("、")
+                                  : "未能定位到具体模块"}
+                              </dd>
                             </div>
                             <div>
                               <dt>覆盖缺口</dt>
-                              <dd>{humanizeAnalysisText(item.coverage_gap, snapshot)}</dd>
+                              <dd>
+                                {humanizeAnalysisText(
+                                  item.coverage_gap,
+                                  snapshot,
+                                )}
+                              </dd>
                             </div>
                             <div>
                               <dt>风险</dt>
-                              <dd>{humanizeAnalysisText(item.risk, snapshot)}</dd>
+                              <dd>
+                                {humanizeAnalysisText(item.risk, snapshot)}
+                              </dd>
                             </div>
                             <div>
                               <dt>建议</dt>
-                              <dd>{humanizeAnalysisText(item.direction, snapshot)}</dd>
+                              <dd>
+                                {humanizeAnalysisText(item.direction, snapshot)}
+                              </dd>
                             </div>
                           </dl>
                         </li>
@@ -775,9 +858,7 @@ function ProfessionalAnalysis({
       )}
       {regression.length > 0 && (
         <section className="v030-analysis-block v030-analysis-regression">
-          <div className="v030-analysis-section-kicker">
-            09 · 版本变更回归
-          </div>
+          <div className="v030-analysis-section-kicker">09 · 版本变更回归</div>
           <h3>条件式回归建议</h3>
           <p className="v030-analysis-table-note">
             按建议中的触发条件选择回归对象；不要将新增测试覆盖直接等同于回归任务。
@@ -814,14 +895,20 @@ function AnalysisSummarySection({
   tone?: "positive" | "warning" | "neutral";
 }) {
   return (
-    <section className={`v030-analysis-block v030-analysis-summary-section v030-analysis-summary-section--${tone}`}>
-      <div className="v030-analysis-section-kicker">{number} · {title}</div>
+    <section
+      className={`v030-analysis-block v030-analysis-summary-section v030-analysis-summary-section--${tone}`}
+    >
+      <div className="v030-analysis-section-kicker">
+        {number} · {title}
+      </div>
       <h3>{title}</h3>
       {items.length === 0 ? (
         <p className="v030-analysis-summary-empty">{emptyText}</p>
       ) : (
         <ul className="v030-analysis-summary-list">
-          {items.map((item, index) => <li key={`${item}-${index}`}>{item}</li>)}
+          {items.map((item, index) => (
+            <li key={`${item}-${index}`}>{item}</li>
+          ))}
         </ul>
       )}
     </section>

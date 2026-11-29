@@ -9,7 +9,10 @@ function fixtureReportSections(
   environment: string,
 ): NonNullable<FactReport["snapshot"]["report_sections"]> {
   const softwareModules = modules.map((module, moduleIndex) => {
-    const grouped = new Map<string, FactReport["snapshot"]["modules"][number]["records"]>();
+    const grouped = new Map<
+      string,
+      FactReport["snapshot"]["modules"][number]["records"]
+    >();
     module.records.forEach((record) => {
       const itemName =
         record.test_item && record.test_item !== module.name
@@ -39,9 +42,17 @@ function fixtureReportSections(
             ? "自动化与人工结果存在不一致，双方事实记录均已保留。"
             : "",
           environment: environment || "未记录",
-          technical_requirements: records.map((record) => record.case_number).filter(Boolean).join("、") || "未记录",
+          technical_requirements:
+            records
+              .map((record) => record.case_number)
+              .filter(Boolean)
+              .join("、") || "未记录",
           trial_period: "未记录",
-          preparation: records.map((record) => record.pre_test_notes).filter(Boolean).join("；") || "未记录",
+          preparation:
+            records
+              .map((record) => record.pre_test_notes)
+              .filter(Boolean)
+              .join("；") || "未记录",
           records,
         };
       }),
@@ -49,10 +60,34 @@ function fixtureReportSections(
   });
 
   return [
-    { key: "software", number: "1", numeral: "一", name: "软件功能测试", modules: softwareModules },
-    { key: "communication", number: "2", numeral: "二", name: "通信与外设测试", modules: [] },
-    { key: "stability", number: "3", numeral: "三", name: "稳定性与异常场景测试", modules: [] },
-    { key: "firmware", number: "4", numeral: "四", name: "固件与系统专项", modules: [] },
+    {
+      key: "software",
+      number: "1",
+      numeral: "一",
+      name: "软件功能测试",
+      modules: softwareModules,
+    },
+    {
+      key: "communication",
+      number: "2",
+      numeral: "二",
+      name: "通信与外设测试",
+      modules: [],
+    },
+    {
+      key: "stability",
+      number: "3",
+      numeral: "三",
+      name: "稳定性与异常场景测试",
+      modules: [],
+    },
+    {
+      key: "firmware",
+      number: "4",
+      numeral: "四",
+      name: "固件与系统专项",
+      modules: [],
+    },
   ];
 }
 
@@ -189,7 +224,8 @@ export function factReport(overrides: Partial<FactReport> = {}): FactReport {
               priority: "high",
               preconditions: "设备已充满电，已插入有效 TF 卡。",
               input: "连续录制 60 分钟。",
-              steps: "1. 启动设备并开始录制。\n2. 连续录制 60 分钟。\n3. 导出文件并检查视频数据。",
+              steps:
+                "1. 启动设备并开始录制。\n2. 连续录制 60 分钟。\n3. 导出文件并检查视频数据。",
               expected_result: "录制文件完整，视频帧率稳定，无异常丢帧。",
               source: "自动化",
               status: "failed",
@@ -218,7 +254,8 @@ export function factReport(overrides: Partial<FactReport> = {}): FactReport {
   };
   report.snapshot.report_sections = fixtureReportSections(
     report.snapshot.modules,
-    report.snapshot.basic_information.product_profile?.test_environment ?? "办公室常温",
+    report.snapshot.basic_information.product_profile?.test_environment ??
+      "办公室常温",
   );
   return report;
 }

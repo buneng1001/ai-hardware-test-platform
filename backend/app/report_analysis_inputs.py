@@ -118,12 +118,14 @@ def source_catalog_context(
         (version_id,),
     )
     groups = defaultdict(lambda: {"defined_count": 0, "matching_report_number_count": 0, "other_title_examples": []})
-    source_files = list(dict.fromkeys(
-        str(record.get("source_filename") or "").strip()
-        for module in data.get("modules", [])
-        for record in module.get("records", [])
-        if str(record.get("source_filename") or "").strip()
-    ))
+    source_files = list(
+        dict.fromkeys(
+            str(record.get("source_filename") or "").strip()
+            for module in data.get("modules", [])
+            for record in module.get("records", [])
+            if str(record.get("source_filename") or "").strip()
+        )
+    )
     total = 0
     matched = 0
     for row in rows:

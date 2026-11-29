@@ -79,14 +79,17 @@ def report_system_prompt(*, batch: bool = False, repair: bool = False) -> str:
         "跨模块关联只有在至少两个不同模块的证据支持共同原因、上下游依赖、状态/时序或数据链路关系时才提出；"
         "尽量引用至少两个不同模块的 module:N 或 record:N:M，证据不足时明确说明未发现可确认的跨模块关联，不得强行拼接。"
         "根据产品实际组成及业务关系推导潜在风险；未知关系写为条件或待确认，不编造缺陷、指标或阈值。"
-        "【批次输出与最终总体评价】stage_recommendation 是兼容性必填字段，最终总体评价由程序在汇总全部批次的事实记录后生成；"
+        "【批次输出与最终总体评价】stage_recommendation 是兼容性必填字段，"
+        "最终总体评价由程序在汇总全部批次的事实记录后生成；"
         "批次分析时只依据本批事实，不得假定其他批次已验证。"
         "stage_recommendation.suggestion 只用一句话概括本批已见证据的局部状态，content 最多用一句话说明本批依据；"
         "content 不重复记录总数及通过、失败、阻塞、未执行数量，这些确定性统计由报告表格呈现；只说明执行方式和证据边界。"
         "不得在单批输出中总结整个项目、代替最终质量门禁或宣称可以放行。"
-        "最终输出会由程序生成质量状态及总体评价分区；模型应把输出重点放在有证据支撑的 verified_strengths、test_directions 和 regression_recommendations。"
+        "最终输出会由程序生成质量状态及总体评价分区；模型应把输出重点放在有证据支撑的 "
+        "verified_strengths、test_directions 和 regression_recommendations。"
         "禁止使用“多批次分析”“综合各批次证据”“优先处理高优先级测试方向”等没有测试结论的套话。"
-        "没有明确验收标准时，只评价本报告选定范围，不得宣称整个产品达到标准质量或可以放行。"        "verified_strengths 只列出本轮确实通过且有记录支撑的成果，每项必须引用通过记录；没有可确认成果时返回空数组。"
+        "没有明确验收标准时，只评价本报告选定范围，不得宣称整个产品达到标准质量或可以放行。"
+        "verified_strengths 只列出本轮确实通过且有记录支撑的成果，每项必须引用通过记录；没有可确认成果时返回空数组。"
         "质量状态由程序依据事实记录计算，不要在模型文本中自行设定质量门禁。"
         "【测试方向】test_directions 按 high/medium/low 优先级排列，title 为短标题，dimension 从枚举选取；"
         "coverage_gap 写已知覆盖缺口，risk 写潜在影响，direction 写测试方向而非操作步骤。"
@@ -105,11 +108,11 @@ def report_system_prompt(*, batch: bool = False, repair: bool = False) -> str:
         "scope_overview、execution_context、product_profile、project_context、version_ai_context、"
         "source_catalog 对应范围、执行方式、画像、项目上下文、版本说明和目录。"
         "module:N、record:N:M、cross_issue:N、history_report:N 对应事实。"
-        "【专业知识框架】" + TEST_ANALYSIS_KNOWLEDGE
-        + "只选择与当前被测对象和证据相关的知识维度，不机械输出全部分类。"
+        "【专业知识框架】" + TEST_ANALYSIS_KNOWLEDGE + "只选择与当前被测对象和证据相关的知识维度，不机械输出全部分类。"
         "只返回完整 JSON 对象，四个顶层字段均必填；不输出 Markdown、解释、外层包装或思考过程。"
         "输出契约 JSON Schema：" + schema
     )
+
 
 def professional_to_stored(output: ProfessionalReportAnalysisOutput) -> ReportAnalysisOutput:
     """同一分析方向派生旧接口字段，避免模型生成重复内容。"""
@@ -223,18 +226,17 @@ def synthesize_overall_evaluation(
         items: list[dict[str, object]],
         explanation: str,
     ) -> ReportAnalysisItem | None:
-        refs = list(dict.fromkeys(
-            str(record.get("ref") or "").strip()
-            for record in items
-            if str(record.get("ref") or "").strip()
-        ))[:20]
+        refs = list(
+            dict.fromkeys(
+                str(record.get("ref") or "").strip() for record in items if str(record.get("ref") or "").strip()
+            )
+        )[:20]
         if not refs:
             return None
         unique = unique_records(items)
-        module_names = list(dict.fromkeys(
-            str(record.get("module") or record.get("title") or "未分类").strip()
-            for record in unique
-        ))
+        module_names = list(
+            dict.fromkeys(str(record.get("module") or record.get("title") or "未分类").strip() for record in unique)
+        )
         module_text = "、".join(module_names[:4]) or "相关测试项"
         if len(module_names) > 4:
             module_text += "等模块"
@@ -242,42 +244,28 @@ def synthesize_overall_evaluation(
         return ReportAnalysisItem(content=content[:1000], evidence_refs=refs)
 
     real_failures = [
-        record for record in records
-        if record.get("status") == "failed"
-        and not (simulation_mode and record.get("source") == "自动化")
-    ]
-    simulated_records = [
-        record for record in records
-        if simulation_mode and record.get("source") == "自动化"
-    ]
-    simulated_failures = [
-        record for record in simulated_records if record.get("status") == "failed"
-    ]
-    manual_case_numbers = {
-        str(record.get("case_number") or "")
+        record
         for record in records
-        if record.get("source") == "人工"
-    }
+        if record.get("status") == "failed" and not (simulation_mode and record.get("source") == "自动化")
+    ]
+    simulated_records = [record for record in records if simulation_mode and record.get("source") == "自动化"]
+    simulated_failures = [record for record in simulated_records if record.get("status") == "failed"]
+    manual_case_numbers = {str(record.get("case_number") or "") for record in records if record.get("source") == "人工"}
     uncovered_simulation_records = [
-        record for record in simulated_records
-        if not str(record.get("case_number") or "")
-        or str(record.get("case_number") or "") not in manual_case_numbers
+        record
+        for record in simulated_records
+        if not str(record.get("case_number") or "") or str(record.get("case_number") or "") not in manual_case_numbers
     ]
-    inconsistent_records = [
-        record for record in records if str(record.get("result_consistency") or "").strip()
-    ]
+    inconsistent_records = [record for record in records if str(record.get("result_consistency") or "").strip()]
     inconsistent_item_keys = {item_key(record) for record in inconsistent_records}
     inconsistent_item_count = len(inconsistent_item_keys)
-    confirmed_failures = [
-        record for record in real_failures if item_key(record) not in inconsistent_item_keys
-    ]
-    conflicting_failures = [
-        record for record in real_failures if item_key(record) in inconsistent_item_keys
-    ]
+    confirmed_failures = [record for record in real_failures if item_key(record) not in inconsistent_item_keys]
+    conflicting_failures = [record for record in real_failures if item_key(record) in inconsistent_item_keys]
     blocked_records = [record for record in records if record.get("status") == "blocked"]
     not_executed_records = [record for record in records if record.get("status") == "not_executed"]
     unknown_records = [
-        record for record in records
+        record
+        for record in records
         if str(record.get("status") or "") not in {"passed", "failed", "blocked", "not_executed"}
     ]
     total = len(records)
@@ -335,7 +323,8 @@ def synthesize_overall_evaluation(
         and record.get("ref")
     }
     strengths = [
-        item for item in output.verified_strengths
+        item
+        for item in output.verified_strengths
         if item.evidence_refs and set(item.evidence_refs).issubset(positive_refs)
     ]
     if not strengths:
@@ -346,10 +335,9 @@ def synthesize_overall_evaluation(
             if not isinstance(module_records, list):
                 continue
             passed_records = [
-                record for record in module_records
-                if isinstance(record, dict)
-                and record.get("status") == "passed"
-                and record.get("ref") in positive_refs
+                record
+                for record in module_records
+                if isinstance(record, dict) and record.get("status") == "passed" and record.get("ref") in positive_refs
             ]
             if not passed_records:
                 continue
@@ -408,15 +396,17 @@ def synthesize_overall_evaluation(
         for item in directions[:5]
         if item.risk.strip()
     ]
-    unresolved_records = unique_records([
-        *real_failures,
-        *simulated_failures,
-        *uncovered_simulation_records,
-        *blocked_records,
-        *not_executed_records,
-        *inconsistent_records,
-        *unknown_records,
-    ])
+    unresolved_records = unique_records(
+        [
+            *real_failures,
+            *simulated_failures,
+            *uncovered_simulation_records,
+            *blocked_records,
+            *not_executed_records,
+            *inconsistent_records,
+            *unknown_records,
+        ]
+    )
     if not quality_risks and unresolved_records:
         evidence_risk = summary_item(
             "验证证据风险",
@@ -453,11 +443,13 @@ def synthesize_overall_evaluation(
     ]
     seen_steps = {item.content for item in next_steps}
     for needed, content, source_records in fact_steps:
-        refs = list(dict.fromkeys(
-            str(record.get("ref") or "").strip()
-            for record in source_records
-            if str(record.get("ref") or "").strip()
-        ))[:20]
+        refs = list(
+            dict.fromkeys(
+                str(record.get("ref") or "").strip()
+                for record in source_records
+                if str(record.get("ref") or "").strip()
+            )
+        )[:20]
         if needed and refs and content not in seen_steps:
             next_steps.append(ReportAnalysisItem(content=content, evidence_refs=refs))
             seen_steps.add(content)
@@ -477,21 +469,25 @@ def synthesize_overall_evaluation(
     if simulation_mode and simulated_records:
         scope_summary.append("自动化记录包含模拟执行，不能单独作为实机通过依据。")
 
-    evidence_refs = list(dict.fromkeys(
-        [
-            *output.stage_recommendation.evidence_refs,
-            *(ref for item in strengths for ref in item.evidence_refs),
-            *(ref for item in directions[:3] for ref in item.evidence_refs),
-        ]
-    ))[:20] or ["stage_progress"]
+    evidence_refs = list(
+        dict.fromkeys(
+            [
+                *output.stage_recommendation.evidence_refs,
+                *(ref for item in strengths for ref in item.evidence_refs),
+                *(ref for item in directions[:3] for ref in item.evidence_refs),
+            ]
+        )
+    )[:20] or ["stage_progress"]
 
-    return output.model_copy(update={
-        "stage_recommendation": ReportStageRecommendation(
-            suggestion=suggestion[:300],
-            content="".join(scope_summary)[:1000],
-            evidence_refs=evidence_refs,
-        ),
-        "verified_strengths": strengths[:5],
-        "quality_status": quality_status,
-        "overall_evaluation": overall_evaluation,
-    })
+    return output.model_copy(
+        update={
+            "stage_recommendation": ReportStageRecommendation(
+                suggestion=suggestion[:300],
+                content="".join(scope_summary)[:1000],
+                evidence_refs=evidence_refs,
+            ),
+            "verified_strengths": strengths[:5],
+            "quality_status": quality_status,
+            "overall_evaluation": overall_evaluation,
+        }
+    )

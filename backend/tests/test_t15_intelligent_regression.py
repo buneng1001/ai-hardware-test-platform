@@ -19,6 +19,115 @@ def endpoint(report):
     return f"/api/fact-reports/{report['id']}/intelligent-regression"
 
 
+def test_summary_synthesizes_verified_scope_gaps_and_cross_module_patterns():
+    main_report = {
+        "facts": {
+            "modules": [
+                {"name": "清晰度与解析力", "ref": "module:0", "records": []},
+                {"name": "帧率验证", "ref": "module:1", "records": [{"ref": "record:1:0"}]},
+                {"name": "噪声水平", "ref": "module:2", "records": [{"ref": "record:2:0"}]},
+            ]
+        },
+        "overall_analysis": {
+            "stage_recommendation": {
+                "suggestion": "当前证据尚不足以判定整体质量。",
+                "content": "本轮选定范围包含模拟自动化结果和待核实记录。",
+            },
+            "verified_strengths": [
+                {
+                    "content": "相机录制文件生成与导出已有实际通过记录。",
+                    "evidence_refs": ["record:0:0"],
+                }
+            ],
+            "overall_evaluation": {
+                "main_issues": [
+                    {
+                        "content": "已确认实际执行不通过：帧率验证存在稳定复现的失败记录。",
+                        "evidence_refs": ["record:1:0"],
+                    },
+                    {
+                        "content": "自动化模拟检查结果尚未由实机或人工记录核实。",
+                        "evidence_refs": ["record:1:0"],
+                    },
+                    {
+                        "content": (
+                            "多数未通过记录集中指向多个图像模块的帧率/丢帧判定，同一根因可能在多模块重复计数。"
+                        ),
+                        "evidence_refs": ["module:0", "record:1:0", "record:2:0"],
+                    },
+                ],
+                "quality_risks": [
+                    {
+                        "content": "同一采集链路问题可能导致多个图像模块出现相似异常。",
+                        "evidence_refs": ["record:1:0", "record:2:0"],
+                    }
+                ],
+                "next_steps": [
+                    {
+                        "content": "先核查帧率/丢帧判定口径与采集链路，再安排实机复测。",
+                        "evidence_refs": ["record:1:0", "record:2:0"],
+                    }
+                ],
+            },
+            "test_directions": [
+                {
+                    "title": "图像帧率与丢帧共性异常",
+                    "coverage_gap": (
+                        "多个图像模块的 video_frame_rate / video_frame_drop 检查呈现同类失败，"
+                        "目前尚不能认定为多个独立画质缺陷。"
+                    ),
+                    "risk": "同一判定问题可能被重复计为多个模块缺陷。",
+                    "direction": "先核查统一判定口径、采集链路和可复现条件。",
+                    "evidence_refs": ["module:0", "record:1:0", "record:2:0"],
+                }
+            ],
+        },
+    }
+
+    summary = regression._build_user_facing_summary(main_report)
+
+    assert "本轮已验证" in summary
+    assert "相机录制文件生成与导出已有实际通过记录" in summary
+    assert "已确认的异常" in summary
+    assert "已确认实际执行不通过：帧率验证存在稳定复现的失败记录" in summary
+    assert "尚未验证或仍需核实" in summary
+    assert "自动化模拟检查结果尚未由实机或人工记录核实" in summary
+    assert "跨模块共性" in summary
+    assert "图像帧率与丢帧共性异常" in summary
+    assert "多数未通过记录集中指向多个图像模块的帧率/丢帧判定" in summary
+    assert "视频帧率" in summary
+    assert "视频丢帧情况" in summary
+    assert "涉及模块：清晰度与解析力、帧率验证、噪声水平" in summary
+    assert "下一步验证重点" in summary
+    assert "record:" not in summary
+    assert "module:" not in summary
+
+
+def test_risk_level_uses_matching_report_direction_evidence_not_recommendation_priority():
+    reports = [
+        {
+            "report_id": 10,
+            "overall_analysis": {
+                "test_directions": [
+                    {"priority": "low", "evidence_refs": ["record:0:0"]},
+                    {"priority": "high", "evidence_refs": ["record:0:1"]},
+                ]
+            },
+        },
+        {
+            "report_id": 11,
+            "overall_analysis": {"test_directions": [{"priority": "medium", "evidence_refs": ["record:0:0"]}]},
+        },
+    ]
+    matched = [
+        {"report_id": 10, "evidence_ref": "record:0:0"},
+        {"report_id": 11, "evidence_ref": "record:0:0"},
+    ]
+    assert regression._risk_level_for_sources(matched, reports) == "medium"
+    assert regression._risk_level_for_sources([{"report_id": 10, "evidence_ref": "record:0:1"}], reports) == "high"
+    assert regression._risk_level_for_sources([{"report_id": 10, "evidence_ref": "record:9:9"}], reports) is None
+
+
 def ready(prepared, monkeypatch):
     client, _, _, _, report = prepared
     enable_ai(client, monkeypatch)
@@ -116,12 +225,6 @@ def set_report_recommendations(monkeypatch, report, recommendations):
     return inputs
 
 
-
-
-
-
-
-
 def _detail_output(payload):
     candidates = []
     for target in payload["targets"]:
@@ -145,10 +248,14 @@ def _detail_output(payload):
     return {"candidates": candidates, "deferred_targets": []}
 
 
-
-
-
-
+def test_existing_case_execution_type_uses_snapshot_and_normalized_source_labels():
+    assert (
+        regression._case_type_from_record({"case_details": {"case_type": "automation"}, "source": "人工"})
+        == "automation"
+    )
+    assert regression._case_type_from_record({"case_details": {}, "source": "自动化执行记录"}) == "automation"
+    assert regression._case_type_from_record({"case_details": {}, "source": "人工执行记录"}) == "manual"
+    assert regression._case_type_from_record({"case_details": {}, "source": "历史报告"}) == "manual"
 
 
 def test_case_number_shorthand_resolves_all_named_existing_records():
@@ -331,12 +438,14 @@ def test_mock_pipeline_inherits_report_recommendations_without_model_calls(prepa
     assert "ai_enhancement_status" not in data
     assert data["candidate_count"] == len(data["candidates"]) == 0
     assert len(data["inherited_recommendations"]) == len(expected)
-    assert all(item["status"] == "inherited" for item in data["inherited_recommendations"])
+    assert all(item["status"] == "review_required" for item in data["inherited_recommendations"])
+    assert all("Mock/无模型调用环境" in item["assessment_note"] for item in data["inherited_recommendations"])
     assert data["key_changes"] is None
     assert data["summary"]
     assert set(data["report_fingerprints"]) == {str(report["id"])}
     assert client.get(f"/api/fact-reports/{report['id']}").json()["snapshot"] == report["snapshot"]
     assert client.get("/api/settings/ai/active-invocation").json()["active"] is None
+
 
 def test_selected_ai_configuration_is_required_before_g05_run(prepared, monkeypatch):
     client, report = ready(prepared, monkeypatch)
@@ -352,31 +461,85 @@ def test_selected_ai_configuration_is_required_before_g05_run(prepared, monkeypa
     assert client.get("/api/settings/ai/active-invocation").json()["active"] is None
 
 
-def test_one_click_inherits_report_recommendations_without_unnecessary_model_calls(prepared, monkeypatch):
+def test_failed_direct_recommendation_runs_module_diagnosis_and_builds_readable_summary(prepared, monkeypatch):
     client, report = ready(prepared, monkeypatch)
     monkeypatch.setenv("AI_DIAGNOSIS_MODE", "deepseek")
     inputs, _ = _load_inputs(report)
-    monkeypatch.setattr(
-        regression,
-        "get_provider_adapter",
-        lambda _provider: pytest.fail("原建议和证据可直接核验时不应调用模型"),
-    )
+    module = next(item for item in inputs["main"]["facts"]["modules"] if item["records"])
+    record = module["records"][0]
+    recommendation = {
+        "content": f"复测{module['name']}中的{record['case_number']}，确认本次异常是否仍然出现。",
+        "evidence_refs": [record["ref"]],
+    }
+    set_report_recommendations(monkeypatch, report, [recommendation])
+    calls = []
 
+    class Adapter:
+        request_logs = []
+
+        def generate_json(self, **kwargs):
+            calls.append(kwargs)
+            payload = json.loads(kwargs["evidence_json"])
+            if kwargs["stage"] == "intelligent_regression_review":
+                related = payload["related_modules"][0]
+                assert related["records"][0]["status"] == "failed"
+                assert related["case_inventory"]
+                return {
+                    "assessment": "aligned",
+                    "assessment_note": "已核验失败记录，并补充一项用于区分存储资源与写入异常的诊断场景。",
+                    "existing_case_recommendations": [],
+                    "new_case_targets": [
+                        {
+                            "module": module["name"],
+                            "title": "核查录制过程中的存储空间与写入状态",
+                            "test_item": "录制过程存储资源检查",
+                            "priority": "high",
+                            "reason": (
+                                "长时间录制失败，但报告没有提供录制期间剩余空间和写入状态；"
+                                "需要验证存储资源不足或写入异常是否可能导致中断。"
+                            ),
+                            "coverage_gap": "现有记录没有独立检查录制过程中的剩余空间变化和存储写入状态。",
+                            "evidence_refs": [{"report_id": report["id"], "evidence_ref": record["ref"]}],
+                        }
+                    ],
+                    "review_notes": [],
+                }
+            if kwargs["stage"] == "intelligent_regression_detail":
+                return _detail_output(payload)
+            raise AssertionError(f"意外 AI 阶段：{kwargs['stage']}")
+
+    monkeypatch.setattr(regression, "get_provider_adapter", lambda _provider: Adapter())
     response = client.post(endpoint(report), json={"report_ids": []})
     assert response.status_code == 200, response.text
     data = response.json()
-    expected = inputs["main"]["overall_analysis"]["regression_recommendations"]
     assert data["generation_status"] == "complete_ai"
-    assert data["analysis_mode"] == "inheritance_only"
-    assert data["ai_call_count"] == 0
-    assert len(data["inherited_recommendations"]) == len(expected)
-    assert [item["content"] for item in data["inherited_recommendations"]] == [
-        item["content"] for item in expected
+    assert data["analysis_mode"] == "incremental_ai"
+    assert data["ai_call_count"] == 2
+    assert len(data["existing_case_recommendations"]) == 1
+    assert data["existing_case_recommendations"][0]["case_type"] in {"manual", "automation"}
+    assert data["candidate_count"] == 1
+    assert data["candidates"][0]["title"] == "核查录制过程中的存储空间与写入状态"
+    summary = data["summary"]
+    assert "总体判断：优先复核报告中的回归风险" in summary
+    assert "报告建议只是分析线索" in summary
+    assert "本轮已验证" in summary
+    assert "尚未验证或仍需核实" in summary
+    assert "跨模块共性" in summary
+    assert "当前报告没有足够的跨模块证据" in summary
+    assert "回归用例清单" in summary
+    assert "EGO-" not in summary
+    assert "核查录制过程中的存储空间与写入状态" not in summary
+    assert "复测已有用例" not in summary
+    assert "新增诊断回归用例" not in summary
+    assert "人工" not in summary
+    assert "record:" not in summary
+    assert "module:" not in summary
+    assert "video_frame_rate" not in summary
+    assert [call["stage"] for call in calls] == [
+        "intelligent_regression_review",
+        "intelligent_regression_detail",
     ]
-    assert all(item["status"] == "inherited" for item in data["inherited_recommendations"])
-    assert len(data["existing_case_recommendations"]) == len(expected)
-    assert data["candidate_count"] == 0
-    assert data["report_fingerprints"][str(report["id"])] == inputs["main"]["fact_fingerprint"]
+
 
 def test_only_ambiguous_recommendation_uses_scoped_incremental_ai_and_detail_generation(prepared, monkeypatch):
     client, report = ready(prepared, monkeypatch)
@@ -412,10 +575,7 @@ def test_only_ambiguous_recommendation_uses_scoped_incremental_ai_and_detail_gen
                             "priority": "high",
                             "reason": "报告建议涉及两个模块的协同恢复。",
                             "coverage_gap": "需要验证两个模块协同恢复后的数据一致性。",
-                            "evidence_refs": [
-                                {"report_id": report["id"], "evidence_ref": ref}
-                                for ref in refs
-                            ],
+                            "evidence_refs": [{"report_id": report["id"], "evidence_ref": ref} for ref in refs],
                         }
                     ],
                     "review_notes": [],
@@ -439,11 +599,13 @@ def test_only_ambiguous_recommendation_uses_scoped_incremental_ai_and_detail_gen
     assert candidate["preconditions"] and candidate["input"] and candidate["steps"]
     assert candidate["expected_result"]
     assert candidate["completion_status"] == "ready"
+    assert candidate["risk_level"] == "high"
     assert candidate["sources"]
     assert [call["stage"] for call in calls] == [
         "intelligent_regression_review",
         "intelligent_regression_detail",
     ]
+
 
 def test_invalid_original_evidence_is_preserved_and_marked_for_review(prepared, monkeypatch):
     client, report = ready(prepared, monkeypatch)
@@ -469,6 +631,7 @@ def test_invalid_original_evidence_is_preserved_and_marked_for_review(prepared, 
     assert data["candidate_count"] == 0
     assert client.get(endpoint(report) + "/current").json()["result"]["invocation_id"] == data["invocation_id"]
     assert client.get("/api/settings/ai/active-invocation").json()["active"] is None
+
 
 def test_incremental_ai_failure_preserves_original_recommendation_and_publishes_other_results(prepared, monkeypatch):
     client, report = ready(prepared, monkeypatch)
@@ -516,7 +679,6 @@ def test_incremental_ai_failure_preserves_original_recommendation_and_publishes_
     assert current.json()["result"]["invocation_id"] != previous["invocation_id"]
     assert current.json()["result"]["inherited_recommendations"][0]["content"] == recommendation["content"]
     assert client.get("/api/settings/ai/active-invocation").json()["active"] is None
-
 
 
 def test_auxiliary_report_without_ai_can_be_used_for_version_comparison(prepared, monkeypatch):

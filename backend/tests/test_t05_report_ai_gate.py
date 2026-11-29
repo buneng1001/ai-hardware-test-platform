@@ -19,12 +19,13 @@ def prepared(tmp_path, monkeypatch):
     monkeypatch.setenv("REPORT_ANALYSIS_MODE", "disabled")
     client = TestClient(app)
     project = client.post(
-        "/api/projects", json={
+        "/api/projects",
+        json={
             "name": "T05 项目",
             "product_name": "测试硬件",
             "description": "头环图像采集产品",
             "product_profile": {"physical_keys": 3},
-        }
+        },
     )
     assert project.status_code == 201, project.text
     project_id = project.json()["id"]

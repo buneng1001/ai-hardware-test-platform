@@ -98,15 +98,17 @@ test("生成最终报告后按固定顺序预览并下载 HTML 与纯文字", as
   expect(
     within(dialog).queryByRole("heading", { name: "已使用附件", level: 2 }),
   ).toBeNull();
-  expect(within(dialog).queryByText(/只清理当前报告已使用的原始附件/)).toBeNull();
+  expect(
+    within(dialog).queryByText(/只清理当前报告已使用的原始附件/),
+  ).toBeNull();
   const overviewDomains = Array.from(
-    dialog.querySelectorAll<HTMLDetailsElement>(".prototype-report-overview-domain"),
+    dialog.querySelectorAll<HTMLDetailsElement>(
+      ".prototype-report-overview-domain",
+    ),
   );
   expect(overviewDomains).toHaveLength(4);
   expect(overviewDomains.every((domain) => !domain.open)).toBe(true);
-  expect(
-    dialog.querySelector('a[href="#rpt-item-1-1-1"]'),
-  ).not.toBeNull();
+  expect(dialog.querySelector('a[href="#rpt-item-1-1-1"]')).not.toBeNull();
   // 预览不再内嵌 iframe，只保留下载入口。
   expect(screen.queryByTitle("事实报告 HTML 预览")).toBeNull();
   expect(screen.getByRole("link", { name: "下载 HTML 报告" })).toHaveAttribute(
@@ -177,7 +179,9 @@ test("报告详情按模块连续呈现所有测试记录并保留原始顺序",
   });
   const moduleDetails = dialog.querySelector("#rpt-module-software-1-1");
   const records = Array.from(
-    moduleDetails?.querySelectorAll(".prototype-report-result-table tbody tr") ?? [],
+    moduleDetails?.querySelectorAll(
+      ".prototype-report-result-table tbody tr",
+    ) ?? [],
   );
   expect(records).toHaveLength(3);
   expect(
@@ -351,11 +355,15 @@ test("自动化和人工结果冲突时保留双方记录并标记结果不一�
   const dialog = await screen.findByRole("dialog", {
     name: "报告 #5 HTML 预览",
   });
-  expect(within(dialog).getByText("确定性数据检查结果符合用例预期。")).toBeVisible();
+  expect(
+    within(dialog).getByText("确定性数据检查结果符合用例预期。"),
+  ).toBeVisible();
   expect(within(dialog).getByText("实际无法开始录制")).toBeVisible();
   expect(within(dialog).getAllByText(/结果不一致/).length).toBeGreaterThan(1);
   expect(
-    within(dialog).queryByText("自动化和人工记录结果不一致，已保留双方事实记录。"),
+    within(dialog).queryByText(
+      "自动化和人工记录结果不一致，已保留双方事实记录。",
+    ),
   ).toBeNull();
 });
 

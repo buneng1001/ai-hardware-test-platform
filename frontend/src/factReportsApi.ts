@@ -313,6 +313,7 @@ export type RegressionCandidate = {
   case_type: "manual" | "automation";
   test_type: "回归测试";
   module: string;
+  risk_level?: "high" | "medium" | "low" | null;
   priority: "high" | "medium" | "low";
   test_item: string;
   reason: string;
@@ -336,6 +337,14 @@ export type RegressionExistingCaseRecommendation = {
   source: string;
   status: string;
   priority: "high" | "medium" | "low";
+  case_type?: "manual" | "automation" | null;
+  test_type?: string;
+  test_item?: string;
+  preconditions?: string;
+  input?: string;
+  steps?: string;
+  expected_result?: string;
+  risk_level?: "high" | "medium" | "low" | null;
   reason: string;
   sources: RegressionEvidence[];
   source_findings: (RegressionEvidence & {
@@ -399,13 +408,19 @@ export type RegressionResult = {
   inherited_recommendations: RegressionInheritedRecommendation[];
   review_notes: {
     content: string;
-    source_findings: (RegressionEvidence & { product_version: string; finding: string })[];
+    source_findings: (RegressionEvidence & {
+      product_version: string;
+      finding: string;
+    })[];
   }[];
   deferred_targets: {
     module: string;
     title: string;
     reason: string;
-    source_findings: (RegressionEvidence & { product_version: string; finding: string })[];
+    source_findings: (RegressionEvidence & {
+      product_version: string;
+      finding: string;
+    })[];
   }[];
   summary: string;
   modules: string[];

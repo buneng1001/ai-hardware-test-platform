@@ -131,62 +131,68 @@ def test_reference_domain_classification_keeps_adb_export_and_wifi_pressure_in_e
 
 def test_report_sections_have_four_domains_continuous_numbering_and_source_metadata():
     snapshot = {
-        "basic_information": {
-            "product_profile": {"test_environment": "办公室常温，温度：26℃~28℃"}
-        },
+        "basic_information": {"product_profile": {"test_environment": "办公室常温，温度：26℃~28℃"}},
         "modules": [
             {
                 "name": "基础功能",
-                "records": [{
-                    "case_number": "HeadCam-PWR-FUNC-001",
-                    "title": "关机状态下开机",
-                    "module": "基础功能",
-                    "test_item": "Power 按键",
-                    "status": "failed",
-                    "source": "人工",
-                    "source_filename": "数采头环 EVT1 测试用例 V1.0.xlsx",
-                    "test_type": "manual",
-                    "pre_test_notes": "样机：头环-17、头环-21",
-                    "planned_execution_time": "2026-06-22T11:00:00+08:00",
-                    "executed_at": "2026-06-22T10:00:00+08:00",
-                }],
+                "records": [
+                    {
+                        "case_number": "HeadCam-PWR-FUNC-001",
+                        "title": "关机状态下开机",
+                        "module": "基础功能",
+                        "test_item": "Power 按键",
+                        "status": "failed",
+                        "source": "人工",
+                        "source_filename": "数采头环 EVT1 测试用例 V1.0.xlsx",
+                        "test_type": "manual",
+                        "pre_test_notes": "样机：头环-17、头环-21",
+                        "planned_execution_time": "2026-06-22T11:00:00+08:00",
+                        "executed_at": "2026-06-22T10:00:00+08:00",
+                    }
+                ],
             },
             {
                 "name": "WiFi 测试",
-                "records": [{
-                    "case_number": "HeadCam-WIFI-001",
-                    "title": "连接 2.4G / 5G WiFi",
-                    "module": "WiFi 测试",
-                    "test_item": "WiFi 搜索与连接功能",
-                    "status": "passed",
-                    "source": "自动化",
-                    "source_filename": "数采头环 EVT1 测试用例 V1.0.xlsx",
-                    "test_type": "automation",
-                    "execution_started_at": "2026-06-22T09:00:00+08:00",
-                    "execution_completed_at": "2026-06-22T09:30:00+08:00",
-                }],
+                "records": [
+                    {
+                        "case_number": "HeadCam-WIFI-001",
+                        "title": "连接 2.4G / 5G WiFi",
+                        "module": "WiFi 测试",
+                        "test_item": "WiFi 搜索与连接功能",
+                        "status": "passed",
+                        "source": "自动化",
+                        "source_filename": "数采头环 EVT1 测试用例 V1.0.xlsx",
+                        "test_type": "automation",
+                        "execution_started_at": "2026-06-22T09:00:00+08:00",
+                        "execution_completed_at": "2026-06-22T09:30:00+08:00",
+                    }
+                ],
             },
             {
                 "name": "长时间运行稳定性",
-                "records": [{
-                    "case_number": "HeadCam-STB-001",
-                    "title": "工作续航测试",
-                    "module": "长时间运行稳定性",
-                    "test_item": "工作续航",
-                    "status": "blocked",
-                    "source": "人工",
-                }],
+                "records": [
+                    {
+                        "case_number": "HeadCam-STB-001",
+                        "title": "工作续航测试",
+                        "module": "长时间运行稳定性",
+                        "test_item": "工作续航",
+                        "status": "blocked",
+                        "source": "人工",
+                    }
+                ],
             },
             {
                 "name": "固件升级测试",
-                "records": [{
-                    "case_number": "X5-UPG-001",
-                    "title": "正常刷机流程",
-                    "module": "固件升级测试",
-                    "test_item": "正常刷机流程",
-                    "status": "passed",
-                    "source": "人工",
-                }],
+                "records": [
+                    {
+                        "case_number": "X5-UPG-001",
+                        "title": "正常刷机流程",
+                        "module": "固件升级测试",
+                        "test_item": "正常刷机流程",
+                        "status": "passed",
+                        "source": "人工",
+                    }
+                ],
             },
         ],
     }
@@ -198,12 +204,8 @@ def test_report_sections_have_four_domains_continuous_numbering_and_source_metad
         "稳定性与异常场景测试",
         "固件与系统专项",
     ]
-    assert [section["modules"][0]["number"] for section in sections] == [
-        "1.1", "2.1", "3.1", "4.1"
-    ]
-    assert [section["modules"][0]["items"][0]["number"] for section in sections] == [
-        "1.1.1", "2.1.1", "3.1.1", "4.1.1"
-    ]
+    assert [section["modules"][0]["number"] for section in sections] == ["1.1", "2.1", "3.1", "4.1"]
+    assert [section["modules"][0]["items"][0]["number"] for section in sections] == ["1.1.1", "2.1.1", "3.1.1", "4.1.1"]
 
     power = sections[0]["modules"][0]["items"][0]
     assert power["environment"] == "办公室常温，温度：26℃~28℃"
@@ -223,21 +225,23 @@ def test_report_sections_have_four_domains_continuous_numbering_and_source_metad
 def test_one_source_module_can_be_split_by_test_item_and_empty_reference_domains_remain():
     snapshot = {
         "basic_information": {},
-        "modules": [{
-            "name": "清晰度与解析力",
-            "records": [
-                {
-                    "title": "中心清晰度",
-                    "test_item": "中心清晰度",
-                    "status": "passed",
-                },
-                {
-                    "title": "长时间录制稳定性",
-                    "test_item": "长时间录制稳定性",
-                    "status": "failed",
-                },
-            ],
-        }],
+        "modules": [
+            {
+                "name": "清晰度与解析力",
+                "records": [
+                    {
+                        "title": "中心清晰度",
+                        "test_item": "中心清晰度",
+                        "status": "passed",
+                    },
+                    {
+                        "title": "长时间录制稳定性",
+                        "test_item": "长时间录制稳定性",
+                        "status": "failed",
+                    },
+                ],
+            }
+        ],
     }
 
     sections = build_report_sections(snapshot)
@@ -269,25 +273,29 @@ def test_web_app_and_hybrid_reports_preserve_source_modules_and_three_level_hier
             "modules": [
                 {
                     "name": "账号与权限",
-                    "records": [{
-                        "case_number": "APP-AUTH-001",
-                        "title": "用户登录",
-                        "module": "账号与权限",
-                        "test_item": "登录流程",
-                        "status": "passed",
-                        "source": "人工",
-                    }],
+                    "records": [
+                        {
+                            "case_number": "APP-AUTH-001",
+                            "title": "用户登录",
+                            "module": "账号与权限",
+                            "test_item": "登录流程",
+                            "status": "passed",
+                            "source": "人工",
+                        }
+                    ],
                 },
                 {
                     "name": "设备联动",
-                    "records": [{
-                        "case_number": "SYS-LINK-001",
-                        "title": "设备状态同步",
-                        "module": "设备联动",
-                        "test_item": "状态同步",
-                        "status": "passed",
-                        "source": "人工",
-                    }],
+                    "records": [
+                        {
+                            "case_number": "SYS-LINK-001",
+                            "title": "设备状态同步",
+                            "module": "设备联动",
+                            "test_item": "状态同步",
+                            "status": "passed",
+                            "source": "人工",
+                        }
+                    ],
                 },
             ],
         }
@@ -300,16 +308,8 @@ def test_web_app_and_hybrid_reports_preserve_source_modules_and_three_level_hier
             "账号与权限",
             "设备联动",
         ]
-        assert [
-            item["number"]
-            for module in sections[0]["modules"]
-            for item in module["items"]
-        ] == ["1.1.1", "1.2.1"]
-        assert all(
-            item["environment"] == "测试环境 A"
-            for module in sections[0]["modules"]
-            for item in module["items"]
-        )
+        assert [item["number"] for module in sections[0]["modules"] for item in module["items"]] == ["1.1.1", "1.2.1"]
+        assert all(item["environment"] == "测试环境 A" for module in sections[0]["modules"] for item in module["items"])
 
 
 def test_ai_cross_module_evidence_requires_two_distinct_modules():

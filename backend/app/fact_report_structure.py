@@ -1,7 +1,8 @@
 """Build the source-ordered, four-domain hierarchy used by final test reports."""
+
+import re
 from collections import OrderedDict
 from datetime import datetime
-import re
 
 DOMAIN_SPECS = (
     {"key": "software", "name": "软件功能测试", "numeral": "一", "number": "1"},
@@ -27,7 +28,7 @@ def _split_explicit_domain(module_name: str) -> tuple[str | None, str]:
         for separator in ("/", ">", "｜", "|", "：", ":"):
             prefix = label + separator
             if module_name.startswith(prefix):
-                return key, module_name[len(prefix):].strip() or "综合测试"
+                return key, module_name[len(prefix) :].strip() or "综合测试"
     return None, module_name
 
 
@@ -48,23 +49,61 @@ def classify_report_domain(module_name: str, test_item_name: str = "") -> str:
 
     # Firmware/system tooling takes precedence over communication keywords
     # (for example, WiFi Manager and BT Manager command-line utilities).
-    if any(token in combined for token in (
-        "固件", "刷机", "升级", "烧录", "fastboot", "命令行",
-        "headcamctl", "thermalctl", "ota", "wifi-manager", "bt-manager",
-    )):
+    if any(
+        token in combined
+        for token in (
+            "固件",
+            "刷机",
+            "升级",
+            "烧录",
+            "fastboot",
+            "命令行",
+            "headcamctl",
+            "thermalctl",
+            "ota",
+            "wifi-manager",
+            "bt-manager",
+        )
+    ):
         return "firmware"
 
     # WiFi/BT/USB/ADB stress, disconnect and reconnect cases remain in
     # 通信与外设, rather than being moved into stability by their test wording.
-    if any(token in combined for token in (
-        "adb", "wifi", "wi-fi", "wlan", "蓝牙", "bluetooth", "usb", "通信", "外设",
-    )):
+    if any(
+        token in combined
+        for token in (
+            "adb",
+            "wifi",
+            "wi-fi",
+            "wlan",
+            "蓝牙",
+            "bluetooth",
+            "usb",
+            "通信",
+            "外设",
+        )
+    ):
         return "communication"
 
     stability_tokens = (
-        "稳定性", "长时间", "异常", "断电", "断连", "低电量", "续航",
-        "压力", "恢复", "重启", "崩溃", "故障", "过热", "温度管理",
-        "电池", "充放电", "充电性能", "写满",
+        "稳定性",
+        "长时间",
+        "异常",
+        "断电",
+        "断连",
+        "低电量",
+        "续航",
+        "压力",
+        "恢复",
+        "重启",
+        "崩溃",
+        "故障",
+        "过热",
+        "温度管理",
+        "电池",
+        "充放电",
+        "充电性能",
+        "写满",
     )
     if any(token in item for token in stability_tokens):
         return "stability"
@@ -109,6 +148,7 @@ def _parse_time(value: object) -> datetime | None:
 
 def _format_time(value: datetime | None) -> str:
     return value.strftime("%Y-%m-%d %H:%M") if value else "未记录"
+
 
 def _technical_requirements(records: list[dict[str, object]]) -> str:
     references: OrderedDict[str, list[str]] = OrderedDict()
@@ -157,6 +197,7 @@ def _trial_period(records: list[dict[str, object]]) -> str:
             )
     return "；".join(parts) if parts else "未记录"
 
+
 def _preparation(records: list[dict[str, object]]) -> str:
     notes = _unique([record.get("pre_test_notes") for record in records])
     package_names: list[str] = []
@@ -166,7 +207,8 @@ def _preparation(records: list[dict[str, object]]) -> str:
             for package in packages:
                 package_names.append(
                     _text(package.get("name") or package.get("filename"))
-                    if isinstance(package, dict) else _text(package)
+                    if isinstance(package, dict)
+                    else _text(package)
                 )
     packages = _unique(package_names)
     parts = []
@@ -204,10 +246,7 @@ def _source_module_sections(
             continue
         module_name = _text(source_module.get("name")) or "未分类"
         grouped_items: OrderedDict[str, list[dict[str, object]]] = OrderedDict()
-        records = [
-            record for record in source_module.get("records", [])
-            if isinstance(record, dict)
-        ]
+        records = [record for record in source_module.get("records", []) if isinstance(record, dict)]
         for record in records:
             grouped_items.setdefault(_item_name(record, module_name), []).append(record)
 
@@ -217,33 +256,36 @@ def _source_module_sections(
             inconsistent = any(_text(record.get("result_consistency")) for record in item_records)
             record_environments = _unique([record.get("test_environment") for record in item_records])
             environment = _compact(record_environments, 3) if record_environments else profile_environment
-            numbered_items.append({
-                "number": f"{module_number}.{item_index}",
-                "name": item_name,
-                "conclusion": _conclusion(item_records),
-                "consistency_note": (
-                    "自动化与人工结果存在不一致，双方事实记录均已保留。"
-                    if inconsistent else ""
-                ),
-                "environment": environment,
-                "technical_requirements": _technical_requirements(item_records),
-                "trial_period": _trial_period(item_records),
-                "preparation": _preparation(item_records),
-                "records": item_records,
-            })
-        numbered_modules.append({
-            "number": module_number,
-            "name": module_name,
-            "items": numbered_items,
-        })
+            numbered_items.append(
+                {
+                    "number": f"{module_number}.{item_index}",
+                    "name": item_name,
+                    "conclusion": _conclusion(item_records),
+                    "consistency_note": ("自动化与人工结果存在不一致，双方事实记录均已保留。" if inconsistent else ""),
+                    "environment": environment,
+                    "technical_requirements": _technical_requirements(item_records),
+                    "trial_period": _trial_period(item_records),
+                    "preparation": _preparation(item_records),
+                    "records": item_records,
+                }
+            )
+        numbered_modules.append(
+            {
+                "number": module_number,
+                "name": module_name,
+                "items": numbered_items,
+            }
+        )
 
-    return [{
-        "key": "source_modules",
-        "number": "1",
-        "numeral": "一",
-        "name": "测试项目",
-        "modules": numbered_modules,
-    }]
+    return [
+        {
+            "key": "source_modules",
+            "number": "1",
+            "numeral": "一",
+            "name": "测试项目",
+            "modules": numbered_modules,
+        }
+    ]
 
 
 def build_report_sections(snapshot: dict[str, object]) -> list[dict[str, object]]:
@@ -271,10 +313,7 @@ def build_report_sections(snapshot: dict[str, object]) -> list[dict[str, object]
         raw_name = _text(source_module.get("name")) or "未分类"
         explicit_domain, module_name = _split_explicit_domain(raw_name)
         module_name = module_name or "综合测试"
-        records = [
-            record for record in source_module.get("records", [])
-            if isinstance(record, dict)
-        ]
+        records = [record for record in source_module.get("records", []) if isinstance(record, dict)]
         for record in records:
             item_name = _item_name(record, module_name)
             domain_key = explicit_domain or classify_report_domain(raw_name, item_name)
@@ -292,30 +331,35 @@ def build_report_sections(snapshot: dict[str, object]) -> list[dict[str, object]
                 inconsistent = any(_text(record.get("result_consistency")) for record in records)
                 record_environments = _unique([record.get("test_environment") for record in records])
                 environment = _compact(record_environments, 3) if record_environments else profile_environment
-                numbered_items.append({
-                    "number": f"{module_number}.{item_index}",
-                    "name": item_name,
-                    "conclusion": _conclusion(records),
-                    "consistency_note": (
-                        "自动化与人工结果存在不一致，双方事实记录均已保留。"
-                        if inconsistent else ""
-                    ),
-                    "environment": environment,
-                    "technical_requirements": _technical_requirements(records),
-                    "trial_period": _trial_period(records),
-                    "preparation": _preparation(records),
-                    "records": records,
-                })
-            numbered_modules.append({
-                "number": module_number,
-                "name": module_name,
-                "items": numbered_items,
-            })
-        result.append({
-            "key": spec["key"],
-            "number": spec["number"],
-            "numeral": spec["numeral"],
-            "name": spec["name"],
-            "modules": numbered_modules,
-        })
+                numbered_items.append(
+                    {
+                        "number": f"{module_number}.{item_index}",
+                        "name": item_name,
+                        "conclusion": _conclusion(records),
+                        "consistency_note": (
+                            "自动化与人工结果存在不一致，双方事实记录均已保留。" if inconsistent else ""
+                        ),
+                        "environment": environment,
+                        "technical_requirements": _technical_requirements(records),
+                        "trial_period": _trial_period(records),
+                        "preparation": _preparation(records),
+                        "records": records,
+                    }
+                )
+            numbered_modules.append(
+                {
+                    "number": module_number,
+                    "name": module_name,
+                    "items": numbered_items,
+                }
+            )
+        result.append(
+            {
+                "key": spec["key"],
+                "number": spec["number"],
+                "numeral": spec["numeral"],
+                "name": spec["name"],
+                "modules": numbered_modules,
+            }
+        )
     return result

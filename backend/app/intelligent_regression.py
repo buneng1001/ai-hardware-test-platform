@@ -31,9 +31,9 @@ from app.siliconflow import ModelErrorKind, SiliconFlowError
 
 router = APIRouter(tags=["intelligent regression"])
 REPORT_ROUTE = "/api/fact-reports/{report_id}/intelligent-regression"
-PROMPT_VERSION = "intelligent-regression-v12-report-recommendation-inheritance"
-RECOMMENDATION_REVIEW_VERSION = "intelligent-regression-recommendation-review-v1"
-DETAIL_PROMPT_VERSION = "intelligent-regression-detail-v3-budgeted-single-pass"
+PROMPT_VERSION = "intelligent-regression-v13-failure-diagnosis"
+RECOMMENDATION_REVIEW_VERSION = "intelligent-regression-recommendation-review-v2-failure-diagnosis"
+DETAIL_PROMPT_VERSION = "intelligent-regression-detail-v4-human-readable"
 DETAIL_BATCH_LAYOUT_VERSION = "detail-64-targets-output-40k-v1"
 DETAIL_TARGETS_PER_BATCH = 64
 DETAIL_FALLBACK_TARGETS_PER_BATCH = 32
@@ -95,10 +95,6 @@ class RegressionNewCaseTarget(StrictModel):
     evidence_refs: list[EvidenceRef] = Field(min_length=1, max_length=20)
 
 
-
-
-
-
 class RegressionRecommendationReviewOutput(StrictModel):
     assessment: Literal["aligned", "adjusted", "insufficient_evidence"]
     assessment_note: ShortText
@@ -107,27 +103,11 @@ class RegressionRecommendationReviewOutput(StrictModel):
     review_notes: list[Explanation] = Field(max_length=20)
 
 
-
-
 class RegressionAnalysisSections(StrictModel):
     regression_necessity: Explanation
     impact_analysis: Explanation
     execution_strategy: Explanation
     execution_readiness: Explanation
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 
 class RegressionDetailCandidate(Candidate):
@@ -161,6 +141,7 @@ class SourceFinding(EvidenceRef):
 
 class RegressionCandidate(Candidate):
     id: int
+    risk_level: Literal["high", "medium", "low"] | None = None
     source_findings: list[SourceFinding]
 
 
@@ -173,6 +154,14 @@ class RegressionExistingCase(BaseModel):
     source: str
     status: str
     priority: Literal["high", "medium", "low"]
+    case_type: Literal["manual", "automation"] | None = None
+    test_type: str = ""
+    test_item: str = ""
+    preconditions: str = ""
+    input: str = ""
+    steps: str = ""
+    expected_result: str = ""
+    risk_level: Literal["high", "medium", "low"] | None = None
     reason: str
     sources: list[EvidenceRef]
     source_findings: list[SourceFinding]
@@ -578,28 +567,24 @@ def _ai_record_payload(record: dict) -> dict:
     }
 
 
-
-
-
-
-
-
-
-
-
-
 def _regression_detail_prompt() -> str:
     return (
-        "你是资深智能硬件测试用例设计专家。根据输入中的全局回归策略、具体覆盖缺口、原用例定义和证据，"
+        "你是资深智能硬件测试用例设计专家。根据输入中的模块回归策略、具体诊断目标、原用例定义和证据，"
         "把每个 target_id 转换为一条真正可执行、可判定的新增回归测试用例。"
         "每个 target_id 最多生成一条候选用例；若证据不足，则只生成一条 deferred_target，二者只能选择其一。"
         "若一个覆盖缺口实际包含多个彼此独立的场景，应在全局阶段拆成多个 target_id，本阶段不得扩写成多条用例。"
         "不得复测原用例后又把同一场景复制成新用例；不得编造产品能力、接口、数值阈值或未提供的测试数据。"
-        "输出保持精炼但具体：前置条件、输入、步骤和预期结果必须可操作、可判定，不复述整段报告。步骤通常控制在 3～8 步。"
+        "输出必须供测试工程师直接阅读和执行：使用自然、专业的中文，先说明要验证的故障路径，再写具体操作与可观察结果。"
+        "标题、测试项和回归原因不得出现 module:1、record:1:0、evidence_ref、target_id 等内部编号或字段名；"
+        "不得直接输出 video_frame_rate、video_frame_drop 等程序变量名，"
+        "应使用“视频帧率”“丢帧情况”等测试人员能理解的名称。"
+        "对未知根因只能表述为待验证假设，不得写成已确认故障；每条用例必须说明它要排查/区分什么可能原因。"
+        "步骤必须可操作，预期结果必须可观察、可判定；步骤通常控制在 3～8 步。"
         "每条用例必须包含标题、人工/自动化执行方式（case_type）、模块、测试类型（系统固定为回归测试）、"
         "测试项、优先级、回归原因、前置条件、输入、步骤、可观察的预期结果和来源证据。"
         "test_type 不得改成执行方式。"
-        "自动化仅在输入、步骤和结果都可稳定机器执行/断言时选择 automation；否则选择 manual。"
+        "自动化仅在输入、步骤和结果都可稳定机器执行/断言时选择 automation；"
+        "涉及人工观察、插拔设备、物理状态确认或主观判断时选择 manual。"
         "若现有证据和产品上下文不足以形成可判定用例，不要用“待补充”伪造完整用例；"
         "将该 target_id 放入 deferred_targets，说明缺少的信息及原因。"
         "每个 target_id 必须至少被一条候选或一条 deferred_target 处理，不能静默遗漏。"
@@ -684,18 +669,6 @@ def _validate_existing_drafts(items: list[RegressionExistingCaseDraft], inputs: 
         elif item.priority == "medium" and current["priority"] == "low":
             current["priority"] = "medium"
     return list(merged.values())
-
-
-
-
-
-
-
-
-
-
-
-
 
 
 def _build_regression_detail_units(
@@ -907,12 +880,6 @@ def _validate_detail_output(raw: dict, unit: dict, inputs: dict, catalogs: dict)
     return {"candidates": candidates, "deferred_targets": deferred}
 
 
-
-
-
-
-
-
 def _mock_detail_output(unit: dict) -> dict:
     return {
         "candidates": [],
@@ -938,6 +905,305 @@ def _source_findings(sources: list[dict], versions: dict[int, str], catalogs: di
     ]
 
 
+def _risk_level_for_sources(sources: list[dict], reports: list[dict]) -> str | None:
+    """Map report test-direction priority through the exact evidence references."""
+    source_keys = set()
+    for source in sources:
+        value = source.model_dump() if isinstance(source, BaseModel) else source
+        source_keys.add((value["report_id"], value["evidence_ref"]))
+
+    priority_rank = {"low": 0, "medium": 1, "high": 2}
+    matched_levels = []
+    for report in reports:
+        report_id = report["report_id"]
+        analysis = report.get("overall_analysis") or {}
+        for direction in analysis.get("test_directions") or []:
+            level = direction.get("priority")
+            if level not in priority_rank:
+                continue
+            refs = direction.get("evidence_refs") or []
+            if any((report_id, ref) in source_keys for ref in refs):
+                matched_levels.append(level)
+    return max(matched_levels, key=priority_rank.get) if matched_levels else None
+
+
+def _case_type_from_record(record: dict) -> str:
+    """Use frozen case metadata/source; default to manual when automation is not evidenced."""
+    details = record.get("case_details") or {}
+    explicit = details.get("case_type")
+    if explicit in {"manual", "automation"}:
+        return explicit
+
+    source = str(record.get("source") or "").strip().casefold()
+    is_automation = any(token in source for token in ("自动化", "automation", "automated"))
+    is_manual = any(token in source for token in ("人工", "手工", "manual"))
+    if is_automation != is_manual:
+        return "automation" if is_automation else "manual"
+
+    # Automation is an execution commitment: without an explicit source/type,
+    # conservatively route the existing case to manual review rather than leave it unusable.
+    return "manual"
+
+
+def _humanize_regression_text(value: str, module: str = "") -> str:
+    text = " ".join(str(value or "").split())
+    if module:
+        text = re.sub(r"\bmodule:\d+\b", module, text, flags=re.IGNORECASE)
+    text = re.sub(r"\brecord:\d+:\d+\b", "关联用例", text, flags=re.IGNORECASE)
+    replacements = {
+        "video_frame_rate": "视频帧率",
+        "video_frame_drop": "视频丢帧情况",
+        "data_driven_simulation": "自动化模拟检查",
+    }
+    for source, target in replacements.items():
+        text = text.replace(source, target)
+    return text
+
+
+def _existing_case_display_reason(status: str, source_findings: list[SourceFinding]) -> str:
+    messages = []
+    for source in source_findings:
+        finding = str(source.finding or "")
+        _, separator, message = finding.partition("：")
+        candidate = message.strip() if separator else finding.strip()
+        if candidate and candidate not in messages:
+            messages.append(candidate)
+
+    detail = "；".join(messages)
+    normalized_status = str(status or "").lower()
+    if normalized_status == "failed":
+        prefix = "本轮执行未通过"
+        action = "建议先按原用例步骤复测，确认异常是否稳定复现。"
+    elif normalized_status == "blocked":
+        prefix = "本轮执行受阻"
+        action = "建议先排除阻塞条件，再执行原用例确认实际结果。"
+    elif normalized_status in {"not_executed", "not_run", "skipped"}:
+        return "该用例本轮未完成执行，需要补齐实际结果后再判断是否需要修复回归。"
+    else:
+        return "该用例与本轮报告建议相关，建议在问题修复后复测，确认关联功能没有退化。"
+
+    evidence = f"：{detail}" if detail else ""
+    return f"{prefix}{evidence}。{action}"
+
+
+def _build_user_facing_summary(main_report: dict) -> str:
+    """Summarize verified report scope, evidence gaps, and supported cross-module patterns."""
+    analysis = main_report.get("overall_analysis")
+    if not isinstance(analysis, dict):
+        return (
+            "主报告没有可复用的整体 AI 评价，暂时无法可靠归纳已验证成果、未闭环验证和跨模块共性。"
+            "请先完成主报告的 AI 总体分析；本摘要不会用用例清单或模块优先级代替报告结论。"
+        )
+
+    facts = main_report.get("facts") or {}
+    facts = facts if isinstance(facts, dict) else {}
+    evaluation = analysis.get("overall_evaluation") or {}
+    evaluation = evaluation if isinstance(evaluation, dict) else {}
+    stage = analysis.get("stage_recommendation") or {}
+    stage = stage if isinstance(stage, dict) else {}
+
+    def clean_text(value: object, limit: int = 360) -> str:
+        if not isinstance(value, str):
+            return ""
+        text = _humanize_regression_text(value)
+        text = re.sub(r"\bmodule:\d+\b", "相关模块", text, flags=re.IGNORECASE)
+        text = re.sub(r"\b(?:evidence_ref|target_id)\b", "", text, flags=re.IGNORECASE)
+        return text.strip("；; ")[:limit]
+
+    def item_contents(items: object, limit: int) -> list[str]:
+        if not isinstance(items, list):
+            return []
+        contents = []
+        for item in items:
+            raw = item.get("content") if isinstance(item, dict) else item
+            content = clean_text(raw)
+            if content and content not in contents:
+                contents.append(content)
+            if len(contents) >= limit:
+                break
+        return contents
+
+    module_names_by_ref: dict[str, str] = {}
+    modules = facts.get("modules", [])
+    if isinstance(modules, list):
+        for module in modules:
+            if not isinstance(module, dict):
+                continue
+            name = str(module.get("name") or "").strip()
+            if not name:
+                continue
+            module_ref = str(module.get("ref") or "").strip()
+            if module_ref:
+                module_names_by_ref[module_ref] = name
+            records = module.get("records", [])
+            if isinstance(records, list):
+                for record in records:
+                    if isinstance(record, dict):
+                        record_ref = str(record.get("ref") or "").strip()
+                        if record_ref:
+                            module_names_by_ref[record_ref] = name
+
+    def modules_for_refs(refs: object) -> list[str]:
+        if not isinstance(refs, list):
+            return []
+        referenced_modules = {
+            module_names_by_ref[str(ref).strip()] for ref in refs if str(ref).strip() in module_names_by_ref
+        }
+        if not isinstance(modules, list):
+            return []
+        return list(
+            dict.fromkeys(
+                str(module.get("name") or "").strip()
+                for module in modules
+                if isinstance(module, dict) and str(module.get("name") or "").strip() in referenced_modules
+            )
+        )
+
+    cross_module_directions: list[dict] = []
+    single_module_directions: list[dict] = []
+    directions = analysis.get("test_directions") or []
+    if isinstance(directions, list):
+        for direction in directions:
+            if not isinstance(direction, dict):
+                continue
+            item = {
+                "title": clean_text(direction.get("title"), 120),
+                "coverage_gap": clean_text(direction.get("coverage_gap")),
+                "risk": clean_text(direction.get("risk")),
+                "direction": clean_text(direction.get("direction")),
+                "modules": modules_for_refs(direction.get("evidence_refs")),
+            }
+            if len(item["modules"]) >= 2:
+                cross_module_directions.append(item)
+            elif item["title"] or item["coverage_gap"] or item["risk"] or item["direction"]:
+                single_module_directions.append(item)
+    lines = []
+    suggestion = clean_text(stage.get("suggestion"))
+    scope_content = clean_text(stage.get("content"))
+    if suggestion:
+        lines.append(f"总体判断：{suggestion}")
+    if scope_content:
+        lines.append(scope_content)
+
+    strengths = item_contents(analysis.get("verified_strengths"), 4)
+    lines.append("本轮已验证：")
+    if strengths:
+        lines.extend(f"- {item}" for item in strengths)
+    else:
+        lines.append("- 当前整体评价没有提取到可独立确认的通过成果；不能据此推断没有通过记录，具体结果仍以事实表为准。")
+
+    direction_titles = [
+        item["title"] for item in [*cross_module_directions, *single_module_directions] if item["title"]
+    ]
+    issue_items = evaluation.get("main_issues") or analysis.get("risks") or analysis.get("additional_verifications")
+    cross_module_keywords = (
+        "多模块",
+        "多个模块",
+        "跨模块",
+        "共性",
+        "同一根因",
+        "共同原因",
+        "重复计数",
+        "统一落在",
+        "共享链路",
+        "公共链路",
+    )
+    confirmed_issues = []
+    unresolved = []
+
+    def add_cross_module_issue(raw_item: object) -> bool:
+        if not isinstance(raw_item, dict):
+            return False
+        content = clean_text(raw_item.get("content"))
+        referenced_modules = modules_for_refs(raw_item.get("evidence_refs"))
+        if len(referenced_modules) < 2 or not any(key in content for key in cross_module_keywords):
+            return False
+        title = clean_text(raw_item.get("title"), 120) or "报告识别的跨模块共性"
+        if not any(item["coverage_gap"] == content or item["title"] == title for item in cross_module_directions):
+            cross_module_directions.append(
+                {
+                    "title": title,
+                    "coverage_gap": content,
+                    "risk": "",
+                    "direction": "",
+                    "modules": referenced_modules,
+                }
+            )
+        return True
+
+    raw_issues = issue_items if isinstance(issue_items, list) else []
+    for raw_item in raw_issues:
+        if add_cross_module_issue(raw_item):
+            continue
+        content = clean_text(raw_item.get("content") if isinstance(raw_item, dict) else raw_item)
+        if not content or any(title in content for title in direction_titles):
+            continue
+        if content.startswith("已确认实际执行不通过"):
+            confirmed_issues.append(content)
+        elif content not in unresolved:
+            unresolved.append(content)
+
+    raw_quality_risks = evaluation.get("quality_risks") or []
+    if isinstance(raw_quality_risks, list):
+        for raw_item in raw_quality_risks:
+            if add_cross_module_issue(raw_item):
+                continue
+            content = clean_text(raw_item.get("content") if isinstance(raw_item, dict) else raw_item)
+            if (
+                content
+                and content not in unresolved
+                and not any(title and title in content for title in direction_titles)
+            ):
+                unresolved.append(content)
+            if len(unresolved) >= 6:
+                break
+    if confirmed_issues:
+        lines.append("已确认的异常：")
+        lines.extend(f"- {item}" for item in confirmed_issues[:3])
+
+    lines.append("尚未验证或仍需核实：")
+    if unresolved:
+        lines.extend(f"- {item}" for item in unresolved[:6])
+    else:
+        lines.append("- 当前整体评价未列出明确的未闭环事项；仍应以本轮事实记录和覆盖范围为准。")
+
+    lines.append("跨模块共性：")
+    if cross_module_directions:
+        for item in cross_module_directions[:3]:
+            details = []
+            if item["coverage_gap"]:
+                details.append(item["coverage_gap"])
+            if item["modules"]:
+                details.append(f"涉及模块：{'、'.join(item['modules'])}")
+            if item["risk"]:
+                details.append(f"风险：{item['risk']}")
+            if item["direction"]:
+                details.append(f"验证重点：{item['direction']}")
+            title = item["title"] or "跨模块关联"
+            lines.append(f"- {title}：{'；'.join(details)}")
+    else:
+        lines.append("- 当前报告没有足够的跨模块证据确认共同原因；不能仅凭相似失败现象就把多个模块合并为同一根因。")
+
+    if single_module_directions:
+        lines.append("其他待补充验证方向：")
+        for item in single_module_directions[:3]:
+            title = item["title"] or "待补充验证"
+            details = [part for part in (item["coverage_gap"], item["risk"], item["direction"]) if part]
+            if item["modules"]:
+                details.insert(0, f"模块：{'、'.join(item['modules'])}")
+            lines.append(f"- {title}：{'；'.join(details)}")
+
+    next_steps = item_contents(evaluation.get("next_steps"), 4)
+    if not next_steps:
+        next_steps = item_contents(analysis.get("additional_verifications"), 4)
+    if next_steps:
+        lines.append("下一步验证重点：")
+        lines.extend(f"- {item}" for item in next_steps)
+
+    lines.append("具体复测与新增用例请在下方统一回归用例清单中筛选和勾选。")
+    return "\n\n".join(lines)
+
+
 def _build_result(
     result: dict,
     inputs: dict,
@@ -952,19 +1218,21 @@ def _build_result(
     candidates = []
     for index, raw_candidate in enumerate(result["candidates"], 1):
         candidate = {key: value for key, value in raw_candidate.items() if key != "target_id"}
+        for field in ("title", "test_item", "reason", "preconditions", "input", "steps", "expected_result"):
+            if isinstance(candidate.get(field), str):
+                candidate[field] = _humanize_regression_text(candidate[field], candidate.get("module", ""))
         sources = candidate["sources"]
         candidates.append(
             RegressionCandidate(
                 **candidate,
                 id=index,
+                risk_level=_risk_level_for_sources(sources, reports),
                 source_findings=_source_findings(sources, versions, catalogs),
             )
         )
 
     records_by_ref = {
-        record["ref"]: (module["name"], record)
-        for module in main["facts"]["modules"]
-        for record in module["records"]
+        record["ref"]: (module["name"], record) for module in main["facts"]["modules"] for record in module["records"]
     }
     existing_case_recommendations = []
     for index, recommendation in enumerate(result["existing_case_recommendations"], 1):
@@ -979,6 +1247,7 @@ def _build_result(
         sources = [EvidenceRef.model_validate(source) for source in recommendation["evidence_refs"]]
         if not any(source.report_id == main["report_id"] and source.evidence_ref == record_ref for source in sources):
             raise ValueError(f"复测建议 {recommendation['case_number']} 缺少原用例自身的报告证据")
+        source_findings = _source_findings([source.model_dump() for source in sources], versions, catalogs)
         existing_case_recommendations.append(
             RegressionExistingCase(
                 id=index,
@@ -989,9 +1258,17 @@ def _build_result(
                 source=record["source"],
                 status=record["status"],
                 priority=recommendation["priority"],
-                reason=recommendation["reason"],
+                case_type=_case_type_from_record(record),
+                test_type=record.get("case_details", {}).get("test_type", ""),
+                test_item=record.get("case_details", {}).get("test_item", ""),
+                preconditions=record.get("case_details", {}).get("preconditions", ""),
+                input=record.get("case_details", {}).get("input", ""),
+                steps=record.get("case_details", {}).get("steps", ""),
+                expected_result=record.get("case_details", {}).get("expected_result", ""),
+                risk_level=_risk_level_for_sources(sources, reports),
+                reason=_existing_case_display_reason(record["status"], source_findings),
                 sources=sources,
-                source_findings=_source_findings([source.model_dump() for source in sources], versions, catalogs),
+                source_findings=source_findings,
                 source_recommendation_ids=recommendation.get("source_recommendation_ids", []),
             )
         )
@@ -1034,7 +1311,7 @@ def _build_result(
             ]
         )
     )
-    return RegressionResult(
+    built_result = RegressionResult(
         schema_version=3,
         generation_status="complete_ai",
         project_id=inputs["project_id"],
@@ -1062,7 +1339,8 @@ def _build_result(
         candidate_count=len(candidates),
         candidates=candidates,
     )
-
+    built_result.summary = _build_user_facing_summary(main)
+    return built_result
 
 
 def _regression_recommendation_units(inputs: dict, catalogs: dict[int, dict[str, str]]) -> list[dict]:
@@ -1072,11 +1350,7 @@ def _regression_recommendation_units(inputs: dict, catalogs: dict[int, dict[str,
     facts = main["facts"]
     modules = facts.get("modules", [])
     module_by_ref = {item["ref"]: item for item in modules}
-    record_by_ref = {
-        record["ref"]: (module, record)
-        for module in modules
-        for record in module.get("records", [])
-    }
+    record_by_ref = {record["ref"]: (module, record) for module in modules for record in module.get("records", [])}
     issues_by_ref = {item["ref"]: item for item in facts.get("cross_module_issues", []) if item.get("ref")}
     recommendations = (main.get("overall_analysis") or {}).get("regression_recommendations") or []
     units = []
@@ -1138,17 +1412,8 @@ def _recommendation_payload(
     main_id = main["report_id"]
     main_modules = main["facts"].get("modules", [])
     main_by_name = {item["name"]: item for item in main_modules}
-    main_by_ref = {item["ref"]: item for item in main_modules}
-    records_by_ref = {
-        record["ref"]: (module, record)
-        for module in main_modules
-        for record in module.get("records", [])
-    }
     issues_by_ref = {item["ref"]: item for item in main["facts"].get("cross_module_issues", []) if item.get("ref")}
-    original_refs = [
-        ref for ref in unit["evidence_refs"]
-        if ref in catalogs.get(main_id, {})
-    ]
+    original_refs = [ref for ref in unit["evidence_refs"] if ref in catalogs.get(main_id, {})]
     allowed_refs: set[tuple[int, str]] = {(main_id, ref) for ref in original_refs}
     related_modules = []
     related_records: list[dict] = []
@@ -1156,10 +1421,7 @@ def _recommendation_payload(
     module_names = [name for name in unit["module_names"] if name in main_by_name]
     for name in module_names:
         module = main_by_name[name]
-        direct_records = [
-            record for record in module.get("records", [])
-            if record["ref"] in unit["record_refs"]
-        ]
+        direct_records = [record for record in module.get("records", []) if record["ref"] in unit["record_refs"]]
         selected_records = direct_records if direct_records else module.get("records", [])
         allowed_refs.add((main_id, module["ref"]))
         for record in selected_records:
@@ -1183,6 +1445,17 @@ def _recommendation_payload(
                 "conclusion": module["conclusion"],
                 "counts": module["counts"],
                 "records": [_ai_record_payload(record) for record in selected_records],
+                "case_inventory": [
+                    {
+                        "case_number": record["case_number"],
+                        "title": record["title"],
+                        "test_item": record.get("test_item") or "",
+                        "case_type": (record.get("case_details") or {}).get("case_type") or "",
+                        "source": record.get("source") or "",
+                    }
+                    for record in module.get("records", [])[:120]
+                ],
+                "case_inventory_complete": len(module.get("records", [])) <= 120,
                 "source_catalog": _module_source_catalog(
                     (inputs.get("report_analysis_context") or {}).get("source_catalog") or {},
                     name,
@@ -1206,12 +1479,9 @@ def _recommendation_payload(
             aux_module = aux_by_name.get(name)
             if aux_module is None:
                 continue
-            selected_numbers = {
-                item["case_number"] for item in related_case_numbers if item["module"] == name
-            }
+            selected_numbers = {item["case_number"] for item in related_case_numbers if item["module"] == name}
             matched_records = [
-                record for record in aux_module.get("records", [])
-                if record.get("case_number") in selected_numbers
+                record for record in aux_module.get("records", []) if record.get("case_number") in selected_numbers
             ]
             allowed_refs.add((auxiliary_id, aux_module["ref"]))
             for record in matched_records:
@@ -1270,7 +1540,7 @@ def _case_number_is_mentioned(case_number: str, content: str) -> bool:
     if not suffix.isdigit():
         return False
     for match in re.finditer(re.escape(prefix), content):
-        tail = content[match.end():]
+        tail = content[match.end() :]
         sequence = re.match(r"[-0-9/、,，\s]+", tail)
         if sequence and suffix in re.findall(r"\d+", sequence.group(0)):
             return True
@@ -1285,10 +1555,7 @@ def _recommendation_target_record_refs(unit: dict, payload: dict) -> set[str]:
         item["record_ref"]
         for item in payload.get("related_case_index", [])
         if item.get("record_ref") in direct_refs
-        and (
-            item["record_ref"] in content
-            or _case_number_is_mentioned(item.get("case_number", ""), content)
-        )
+        and (item["record_ref"] in content or _case_number_is_mentioned(item.get("case_number", ""), content))
         and not _record_is_reference_only(
             content,
             {"ref": item["record_ref"], "case_number": item.get("case_number", "")},
@@ -1300,9 +1567,12 @@ def _recommendation_target_record_refs(unit: dict, payload: dict) -> set[str]:
 
 
 def _recommendation_needs_ai_review(unit: dict, payload: dict) -> bool:
-    """Only ask the model when target cases or explicitly named modules cannot be mapped deterministically."""
+    """Review ambiguous mappings and diagnose failed/blocked records even when directly mapped."""
     if not unit["module_names"]:
         return False
+    related_records = [record for module in payload.get("related_modules", []) for record in module.get("records", [])]
+    if any(str(record.get("status") or "").lower() in {"failed", "blocked"} for record in related_records):
+        return True
     target_refs = _recommendation_target_record_refs(unit, payload)
     if not target_refs:
         return True
@@ -1312,8 +1582,7 @@ def _recommendation_needs_ai_review(unit: dict, payload: dict) -> bool:
         module_targets = {
             item["record_ref"]
             for item in payload.get("related_case_index", [])
-            if item.get("module") == module.get("name")
-            and item.get("record_ref") in target_refs
+            if item.get("module") == module.get("name") and item.get("record_ref") in target_refs
         }
         if not module_targets:
             return True
@@ -1338,8 +1607,8 @@ def _record_is_reference_only(content: str, record: dict) -> bool:
             position = content.find(needle, start)
             if position < 0:
                 break
-            before = content[max(0, position - 32):position]
-            after = content[position + len(needle):position + len(needle) + 48]
+            before = content[max(0, position - 32) : position]
+            after = content[position + len(needle) : position + len(needle) + 48]
             before = re.split(r"[，,；。;]|record:\d+:\d+", before)[-1]
             after = re.split(r"[，,；。;]|record:\d+:\d+", after)[0]
             window = before + needle + after
@@ -1367,9 +1636,7 @@ def _direct_recommendation_cases(unit: dict, inputs: dict, catalogs: dict, paylo
         for record in module.get("records", [])
     }
     valid_sources = [
-        {"report_id": main_id, "evidence_ref": ref}
-        for ref in unit["evidence_refs"]
-        if ref in catalogs.get(main_id, {})
+        {"report_id": main_id, "evidence_ref": ref} for ref in unit["evidence_refs"] if ref in catalogs.get(main_id, {})
     ]
     results = []
     for ref in sorted(_recommendation_target_record_refs(unit, payload)):
@@ -1393,18 +1660,43 @@ def _direct_recommendation_cases(unit: dict, inputs: dict, catalogs: dict, paylo
     return results
 
 
+def _merge_existing_case_drafts(direct: list[dict], reviewed: list[dict]) -> list[dict]:
+    """Keep deterministically mapped retests while applying any targeted AI refinement."""
+    direct_by_ref = {item["record_ref"]: item for item in direct}
+    reviewed_by_ref = {item["record_ref"]: item for item in reviewed}
+    merged = []
+    for record_ref, item in direct_by_ref.items():
+        merged.append({**item, **reviewed_by_ref.pop(record_ref, {})})
+    merged.extend(reviewed_by_ref.values())
+    return merged
+
+
 def _recommendation_review_prompt() -> str:
     return (
-        "你是资深智能硬件测试负责人。当前只核验一条已经由最终报告 AI 总体分析生成的回归建议，"
+        "你是资深智能硬件测试负责人。当前只分析一条报告级回归建议及其关联模块、失败记录和证据，"
         "不是重新分析整份报告，也不是重新分析全部模块。"
-        "必须先尊重并保留原建议及其触发条件，不得静默删除、改写或把条件式建议变成无条件任务。"
-        "只根据输入中的关联模块、关联原用例定义和证据，判断原建议与事实是否一致。"
+        "必须先尊重并保留原建议及其触发条件，不得静默删除或把条件式建议变成无条件任务。"
         "已有用例可以覆盖时，返回其真实 module、case_number 和精确 record_ref，复用原定义，不生成重复用例。"
-        "只有证据明确表明存在独立覆盖缺口且现有用例不能覆盖时，才提出 new_case_targets；"
-        "不得把模块级目录摘要缺少某个样例当成不存在用例的证明。"
+        "但只要关联记录存在 failed 或 blocked，必须进一步开展失败原因排查分析，不能因为已匹配到原用例就停止分析。"
+        "先从失败记录的实际结果、步骤、输入、预期结果、模块结论、产品画像和版本上下文提取已确认事实；"
+        "若报告没有给出根因，应把根因标记为未知，并提出有上下文依据、可通过测试逐项验证的可能原因。"
+        "例如，长时间录制失败可在产品确实具备相应存储/供电能力且证据支持时，"
+        "考虑设备剩余存储、电量、TF 卡空间与读写状态、"
+        "录制进程卡死或异常退出、日志异常、异常中断后的文件完整性等诊断方向；这些只能作为待验证假设，绝不能写成已确认根因。"
+        "逐项检查输入中的 case_inventory、source_catalog 和原用例定义，避免把已有覆盖场景重复生成；"
+        "case_inventory 若标记为不完整，不得据此断言某场景不存在。"
+        "只有现有用例没有覆盖、且报告失败证据与产品上下文足以支持独立验证时，才提出 new_case_targets。"
+        "每个 new_case_target 必须对应一个独立、可执行、可判定的诊断场景；"
+        "不同故障假设应拆成不同目标，不能合并成笼统的“全面检查”。"
+        "coverage_gap 说明现有覆盖缺口；reason 说明为什么要做这项诊断、它试图区分哪种可能原因；"
+        "证据不足时放入 review_notes，不得为凑数量生成用例。"
+        "新增目标必须引用至少一条实际失败/受阻记录或直接支持该诊断方向的 supporting_evidence。"
+        "输出给用户阅读的文字必须使用自然、专业的中文，不得包含 module:1、record:1:0、evidence_ref 等内部编号，"
+        "也不得把 video_frame_rate、video_frame_drop 等程序变量名直接展示给用户。"
+        "不得把可能原因写成事实，不得编造硬件能力、接口、阈值或日志内容。"
         "若原建议与事实冲突、证据不足或无法判断，assessment 选择 insufficient_evidence 或 adjusted，"
-        "在 review_notes 中解释原因。所有引用必须来自本次输入的 supporting_evidence。"
-        "每条 existing_case_recommendations 必须包含精确 record_ref。"
+        "并在 review_notes 中解释原因。"
+        "所有 evidence_refs 必须来自本次输入中的 supporting_evidence 或原建议证据。"
         "只返回符合以下 JSON Schema 的对象："
         + json.dumps(RegressionRecommendationReviewOutput.model_json_schema(), ensure_ascii=False)
     )
@@ -1429,14 +1721,8 @@ def _validate_recommendation_review_output(
         data = item.model_copy(update={"source_recommendation_ids": [unit["source_id"]]})
         existing.extend(_validate_existing_drafts([data], inputs, catalogs))
 
-    main_modules = {
-        item["name"]: item
-        for item in inputs["main"]["facts"].get("modules", [])
-    }
-    module_by_ref = {
-        item["ref"]: item["name"]
-        for item in inputs["main"]["facts"].get("modules", [])
-    }
+    main_modules = {item["name"]: item for item in inputs["main"]["facts"].get("modules", [])}
+    module_by_ref = {item["ref"]: item["name"] for item in inputs["main"]["facts"].get("modules", [])}
     record_module_by_ref = {
         record["ref"]: module["name"]
         for module in inputs["main"]["facts"].get("modules", [])
@@ -1468,8 +1754,7 @@ def _validate_recommendation_review_output(
             module = main_modules[target.module]
             for record in module.get("records", []):
                 if record["title"].strip() == target.title.strip() and any(
-                    ref.report_id == main_id and ref.evidence_ref == record["ref"]
-                    for ref in target.evidence_refs
+                    ref.report_id == main_id and ref.evidence_ref == record["ref"] for ref in target.evidence_refs
                 ):
                     raise ValueError("增量新增目标与报告中已有用例完全重合，不得重复创建")
         targets.append(target.model_dump())
@@ -1523,14 +1808,20 @@ def _process_recommendation_unit(
 
     if invalid_refs:
         inherited["status"] = "review_required"
-        inherited["assessment_note"] = f"以下原始证据引用无法在主报告冻结快照中定位，原建议已保留但不能据此生成用例：{'、'.join(invalid_refs)}"
+        inherited["assessment_note"] = (
+            f"以下原始证据引用无法在主报告冻结快照中定位，原建议已保留但不能据此生成用例：{'、'.join(invalid_refs)}"
+        )
     elif not unit["module_names"]:
         inherited["status"] = "review_required"
         inherited["assessment_note"] = "原建议引用没有映射到可核验的模块或用例记录；保留原文，暂不推断回归对象。"
     elif _recommendation_needs_ai_review(unit, payload):
+        direct_existing = _direct_recommendation_cases(unit, inputs, catalogs, payload)
         if is_mock or request_json is None:
+            existing.extend(direct_existing)
             inherited["status"] = "review_required"
-            inherited["assessment_note"] = "该建议需要针对性判断；当前为 Mock/无模型调用环境，未模拟专业判断，原建议及证据完整保留。"
+            inherited["assessment_note"] = (
+                "该建议需要针对性判断；当前为 Mock/无模型调用环境，未模拟专业判断，原建议及证据完整保留。"
+            )
         else:
             calls_before = getattr(request_json, "call_count", 0)
             try:
@@ -1541,7 +1832,12 @@ def _process_recommendation_unit(
                 )
                 ai_call_count = getattr(request_json, "call_count", calls_before) - calls_before
                 reviewed = _validate_recommendation_review_output(raw, unit, inputs, catalogs, allowed_refs)
-                existing.extend(reviewed["existing_case_recommendations"])
+                existing.extend(
+                    _merge_existing_case_drafts(
+                        direct_existing,
+                        reviewed["existing_case_recommendations"],
+                    )
+                )
                 targets.extend(reviewed["new_case_targets"])
                 notes.extend(reviewed["review_notes"])
                 if reviewed["assessment"] == "insufficient_evidence":
@@ -1557,6 +1853,7 @@ def _process_recommendation_unit(
                         }
                     )
             except (SiliconFlowError, ValidationError, ValueError, TypeError) as error:
+                existing.extend(direct_existing)
                 ai_call_count = getattr(request_json, "call_count", calls_before) - calls_before
                 inherited["status"] = "review_required"
                 inherited["assessment_note"] = (
@@ -1591,14 +1888,8 @@ def _validate_recommendation_checkpoint(unit: dict, value: dict, inputs: dict, c
         or inherited.get("evidence_refs") != unit["evidence_refs"]
     ):
         raise ValueError(f"回归建议检查点与当前主报告原建议不一致：{unit['source_id']}")
-    valid_refs = [
-        ref for ref in unit["evidence_refs"]
-        if ref in catalogs.get(inputs["main"]["report_id"], {})
-    ]
-    expected_sources = [
-        {"report_id": inputs["main"]["report_id"], "evidence_ref": ref}
-        for ref in valid_refs
-    ]
+    valid_refs = [ref for ref in unit["evidence_refs"] if ref in catalogs.get(inputs["main"]["report_id"], {})]
+    expected_sources = [{"report_id": inputs["main"]["report_id"], "evidence_ref": ref} for ref in valid_refs]
     if inherited.get("sources", []) != expected_sources:
         raise ValueError(f"回归建议检查点的原始证据映射不一致：{unit['source_id']}")
     assessment = (
@@ -1674,10 +1965,7 @@ def _build_auxiliary_comparison(inputs: dict, catalogs: dict, units: list[dict])
             aux_module = aux_modules.get(name)
             if main_module is None or aux_module is None:
                 continue
-            main_records = [
-                item for item in main_module.get("records", [])
-                if item["ref"] in main_record_refs
-            ]
+            main_records = [item for item in main_module.get("records", []) if item["ref"] in main_record_refs]
             refs.extend(
                 [
                     {"report_id": main_id, "evidence_ref": main_module["ref"]},
@@ -1685,8 +1973,7 @@ def _build_auxiliary_comparison(inputs: dict, catalogs: dict, units: list[dict])
                 ]
             )
             aux_by_case = {
-                (item.get("case_number"), item.get("source")): item
-                for item in aux_module.get("records", [])
+                (item.get("case_number"), item.get("source")): item for item in aux_module.get("records", [])
             }
             for main_record in main_records:
                 aux_record = aux_by_case.get((main_record.get("case_number"), main_record.get("source")))
@@ -1698,10 +1985,9 @@ def _build_auxiliary_comparison(inputs: dict, catalogs: dict, units: list[dict])
                         {"report_id": auxiliary_id, "evidence_ref": aux_record["ref"]},
                     ]
                 )
-                if (
-                    main_record.get("status") != aux_record.get("status")
-                    or main_record.get("message") != aux_record.get("message")
-                ):
+                if main_record.get("status") != aux_record.get("status") or main_record.get(
+                    "message"
+                ) != aux_record.get("message"):
                     comparisons.append(
                         f"{name}/{main_record['case_number']}：主报告状态 {main_record.get('status')}，"
                         f"辅助报告状态 {aux_record.get('status')}；仅据冻结记录差异提示核对，不推断代码变更。"
@@ -1722,7 +2008,10 @@ def _build_auxiliary_comparison(inputs: dict, catalogs: dict, units: list[dict])
     content = (
         "；".join(comparisons)
         if comparisons
-        else "已选择辅助报告，但在本轮继承建议关联范围内未发现可直接比较的同名用例结果差异；不据此推断产品功能或代码发生变化。"
+        else (
+            "已选择辅助报告，但在本轮继承建议关联范围内未发现可直接比较的同名用例结果差异；"
+            "不据此推断产品功能或代码发生变化。"
+        )
     )
     return {"content": content, "evidence_refs": unique_refs}
 
@@ -1737,11 +2026,7 @@ def _build_inherited_global_output(
 ) -> dict:
     main_id = inputs["main"]["report_id"]
     inherited = [item["inherited_recommendation"] for item in processed]
-    existing_raw = [
-        draft
-        for item in processed
-        for draft in item.get("existing_case_recommendations", [])
-    ]
+    existing_raw = [draft for item in processed for draft in item.get("existing_case_recommendations", [])]
     existing = _validate_existing_drafts(
         [RegressionExistingCaseDraft.model_validate(item) for item in existing_raw],
         inputs,
@@ -1856,10 +2141,20 @@ def _current_row(connection, project_id: int):
 
 def _read_current(connection, project_id: int) -> dict:
     row = _current_row(connection, project_id)
-    return {
-        "project_id": project_id,
-        "result": RegressionResult.model_validate_json(row["payload"]) if row else None,
-    }
+    if row is None:
+        return {"project_id": project_id, "result": None}
+
+    result = RegressionResult.model_validate_json(row["payload"])
+    try:
+        inputs, _ = load_inputs(connection, result.main_report_id, result.auxiliary_report_ids)
+        # Refresh only the presentation summary when the frozen source inputs still match.
+        # This updates already-persisted G05 results without another AI call or changing cases.
+        if _digest(inputs) == result.input_fingerprint:
+            result.summary = _build_user_facing_summary(inputs["main"])
+    except (HTTPException, ValueError, TypeError, KeyError, AttributeError):
+        # Keep the saved result readable if a historical source report is no longer available.
+        pass
+    return {"project_id": project_id, "result": result}
 
 
 def _report_project(connection, report_id: int) -> int:
@@ -2222,9 +2517,7 @@ def generate_regression(
                 and _recommendation_needs_ai_review(unit, unit_payload)
             )
             current_stage = (
-                "inherit_recommendations"
-                if cached is not None or not unit_needs_ai
-                else "incremental_review"
+                "inherit_recommendations" if cached is not None or not unit_needs_ai else "incremental_review"
             )
             if cached is not None:
                 try:
@@ -2274,9 +2567,7 @@ def generate_regression(
             is_mock=is_mock,
         )
         ai_call_count = sum(item.get("ai_call_count", 0) for item in processed)
-        detail_batch_settings = _regression_detail_batch_config(
-            config["provider"], config["model"], batch_settings
-        )
+        detail_batch_settings = _regression_detail_batch_config(config["provider"], config["model"], batch_settings)
         saved_detail_batches = (
             resumed_plan.get("regression_detail_target_batches")
             if isinstance(resumed_plan, dict)
@@ -2547,7 +2838,8 @@ def generate_regression(
         completed_count = len(completed_keys)
         if completed_count:
             detail += (
-                f"；已保存 {completed_count}/{plan.get('regression_batch_count', len(recommendation_units))} 个继承/生成检查点，"
+                f"；已保存 {completed_count}/"
+                f"{plan.get('regression_batch_count', len(recommendation_units))} 个继承/生成检查点，"
                 "可选择继续复用已完成单元"
             )
         detail += "；本次未发布新建议，上一份有效建议保持不变。"

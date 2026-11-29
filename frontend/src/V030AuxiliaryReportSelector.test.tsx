@@ -143,7 +143,8 @@ function regressionResult(summary: string, invocationId = summary) {
     analysis_mode: "incremental_ai",
     ai_call_count: 2,
     generated_at: "2026-11-27T06:00:00Z",
-    prompt_version: "intelligent-regression-v12-report-recommendation-inheritance",
+    prompt_version:
+      "intelligent-regression-v12-report-recommendation-inheritance",
     invocation_status: "completed",
     analysis_sections: {
       regression_necessity: explanation("需要对报告发现开展定向回归。"),
@@ -160,11 +161,13 @@ function regressionResult(summary: string, invocationId = summary) {
         assessment_note: "原建议的触发条件尚未得到确认。",
         evidence_refs: ["record:0:0"],
         related_case_numbers: ["EGO-REC-001"],
-        source_findings: [{
-          ...source,
-          product_version: "EVT2",
-          finding: "报告记录了恢复路径异常。",
-        }],
+        source_findings: [
+          {
+            ...source,
+            product_version: "EVT2",
+            finding: "报告记录了恢复路径异常。",
+          },
+        ],
       },
     ],
     review_notes: [],
@@ -173,43 +176,58 @@ function regressionResult(summary: string, invocationId = summary) {
     modules: ["录像"],
     existing_case_recommendations: [],
     candidate_count: 1,
-    candidates: [{
-      id: 1,
-      title: "录像异常恢复后的文件完整性",
-      case_type: "manual",
-      test_type: "回归测试",
-      module: "录像",
-      priority: "high",
-      test_item: "异常恢复与文件完整性",
-      reason: "报告证据表明恢复路径需要独立验证。",
-      preconditions: "目标设备和软件版本已部署。",
-      input: "使用报告中的设备和测试数据。",
-      steps: "1. 执行异常恢复场景\n2. 检查文件状态",
-      expected_result: "文件可读取且内容完整。",
-      sources: [source],
-      source_findings: [{
-        ...source,
-        product_version: "EVT2",
-        finding: "报告记录了恢复路径异常。",
-      }],
-      completion_status: "ready",
-    }],
+    candidates: [
+      {
+        id: 1,
+        title: "录像异常恢复后的文件完整性",
+        case_type: "manual",
+        test_type: "回归测试",
+        module: "录像",
+        priority: "high",
+        test_item: "异常恢复与文件完整性",
+        reason: "报告证据表明恢复路径需要独立验证。",
+        preconditions: "目标设备和软件版本已部署。",
+        input: "使用报告中的设备和测试数据。",
+        steps: "1. 执行异常恢复场景\n2. 检查文件状态",
+        expected_result: "文件可读取且内容完整。",
+        sources: [source],
+        source_findings: [
+          {
+            ...source,
+            product_version: "EVT2",
+            finding: "报告记录了恢复路径异常。",
+          },
+        ],
+        completion_status: "ready",
+      },
+    ],
   };
 }
 
 test("AI is mandatory: generation is blocked when global AI is unavailable", async () => {
-  vi.stubGlobal("fetch", vi.fn((input: RequestInfo | URL) => {
-    const url = String(input);
-    if (url.endsWith("/state"))
-      return Promise.resolve(new Response(JSON.stringify({ enabled: false, can_enable: false })));
-    if (url.endsWith("/active-invocation"))
-      return Promise.resolve(new Response(JSON.stringify({ active: null })));
-    if (url.endsWith("/current"))
-      return Promise.resolve(new Response(JSON.stringify({ project_id: 1, result: null })));
-    return Promise.resolve(new Response(JSON.stringify({ items: options })));
-  }));
-  render(<V030AuxiliaryReportSelector reportId={23} analysisStatus="completed" />);
-  const button = screen.getByRole("button", { name: "生成智能回归建议" }) as HTMLButtonElement;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn((input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith("/state"))
+        return Promise.resolve(
+          new Response(JSON.stringify({ enabled: false, can_enable: false })),
+        );
+      if (url.endsWith("/active-invocation"))
+        return Promise.resolve(new Response(JSON.stringify({ active: null })));
+      if (url.endsWith("/current"))
+        return Promise.resolve(
+          new Response(JSON.stringify({ project_id: 1, result: null })),
+        );
+      return Promise.resolve(new Response(JSON.stringify({ items: options })));
+    }),
+  );
+  render(
+    <V030AuxiliaryReportSelector reportId={23} analysisStatus="completed" />,
+  );
+  const button = screen.getByRole("button", {
+    name: "生成智能回归建议",
+  }) as HTMLButtonElement;
   await waitFor(() => expect(button.disabled).toBe(true));
   expect(screen.getByText("请先开启全局 AI")).toBeTruthy();
 });
@@ -247,7 +265,9 @@ test("one click inherits report recommendations and performs only scoped increme
     return Promise.resolve(new Response(JSON.stringify(result)));
   });
   vi.stubGlobal("fetch", fetchMock);
-  render(<V030AuxiliaryReportSelector reportId={23} analysisStatus="completed" />);
+  render(
+    <V030AuxiliaryReportSelector reportId={23} analysisStatus="completed" />,
+  );
   const button = screen.getByRole("button", { name: "生成智能回归建议" });
   await waitFor(() => expect(button).toBeEnabled());
   fireEvent.click(screen.getByRole("button", { name: "搜索 / 选择辅助报告" }));
@@ -255,11 +275,21 @@ test("one click inherits report recommendations and performs only scoped increme
   fireEvent.click(button);
   await screen.findByText("已继承报告建议并完成必要的增量核验");
   expect(submitted).toEqual([{ report_ids: [21], resume: false }]);
-  expect(screen.getByText("01 回归必要性与范围判断")).toBeTruthy();
-  expect(screen.getByText("02 影响链路与风险分析")).toBeTruthy();
-  expect(screen.getByText("03 回归策略与执行顺序")).toBeTruthy();
-  expect(screen.getByText("04 执行准备与验收边界")).toBeTruthy();
-  expect(screen.queryByRole("button", { name: /AI 增强当前回归建议/ })).toBeNull();
+  expect(
+    screen.getByRole("region", { name: "本轮测试覆盖与回归判断" }),
+  ).toBeTruthy();
+  expect(screen.getByRole("table", { name: "统一回归用例清单" })).toBeTruthy();
+  expect(screen.getByText("录像异常恢复后的文件完整性")).toBeTruthy();
+  expect(
+    screen.queryByRole("region", { name: "继承的报告回归建议" }),
+  ).toBeNull();
+  expect(screen.queryByText("01 回归必要性与范围判断")).toBeNull();
+  expect(screen.queryByText("02 影响链路与风险分析")).toBeNull();
+  expect(screen.queryByText("03 回归策略与执行顺序")).toBeNull();
+  expect(screen.queryByText("04 执行准备与验收边界")).toBeNull();
+  expect(
+    screen.queryByRole("button", { name: /AI 增强当前回归建议/ }),
+  ).toBeNull();
   expect(screen.queryByText(/本地整理/)).toBeNull();
 });
 
@@ -273,7 +303,8 @@ test("same-input confirmation and a failed regeneration preserve the previous co
     let payload: unknown = { items: options };
     if (url.endsWith("/state")) payload = { enabled: true, can_enable: true };
     else if (url.endsWith("/active-invocation")) payload = { active: null };
-    else if (url.endsWith("/current")) payload = { project_id: 1, result: saved };
+    else if (url.endsWith("/current"))
+      payload = { project_id: 1, result: saved };
     else if (url.endsWith("/repeat-info")) {
       expect(JSON.parse(String(init?.body))).toEqual({ report_ids: [] });
       payload = {
@@ -289,16 +320,29 @@ test("same-input confirmation and a failed regeneration preserve the previous co
         total_modules: 1,
       };
     } else if (url.endsWith("/intelligent-regression?force=true")) {
-      expect(JSON.parse(String(init?.body))).toEqual({ report_ids: [], resume: false });
+      expect(JSON.parse(String(init?.body))).toEqual({
+        report_ids: [],
+        resume: false,
+      });
       if (fail)
-        return Promise.resolve(new Response(JSON.stringify({ detail: "AI 连接失败" }), { status: 422 }));
+        return Promise.resolve(
+          new Response(JSON.stringify({ detail: "AI 连接失败" }), {
+            status: 422,
+          }),
+        );
       saved = newResult;
       payload = newResult;
     }
     return Promise.resolve(new Response(JSON.stringify(payload)));
   });
   vi.stubGlobal("fetch", fetchMock);
-  render(<V030AuxiliaryReportSelector reportId={23} groupId={7} analysisStatus="completed" />);
+  render(
+    <V030AuxiliaryReportSelector
+      reportId={23}
+      groupId={7}
+      analysisStatus="completed"
+    />,
+  );
   await screen.findByText("旧版完整 AI 建议");
   const button = screen.getByRole("button", { name: "生成智能回归建议" });
   await waitFor(() => expect(button).toBeEnabled());
@@ -321,54 +365,69 @@ test("running repeat cancels the exact invocation and waits before sending a new
   let started = false;
   const fresh = regressionResult("已重新生成完整回归方案", "new-run");
   let saved: typeof fresh | null = null;
-  vi.stubGlobal("fetch", vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
-    const url = String(input);
-    let payload: unknown = { items: [] };
-    if (url.endsWith("/state")) payload = { enabled: true, can_enable: true };
-    else if (url.endsWith("/current")) payload = { project_id: 1, result: saved };
-    else if (url.endsWith("/active-invocation"))
-      payload = {
-        active: released
-          ? null
-          : {
-              invocation_id: "old",
-              operation_type: "intelligent_regression",
-              project_id: 1,
-              resource_id: 23,
-              stopping: cancelled,
-            },
-      };
-    else if (url.endsWith("/repeat-info"))
-      payload = {
-        same_input: false,
-        has_previous: false,
-        running_same_operation: true,
-        occupied_other: false,
-        active_invocation_id: "old",
-        resume_available: false,
-        completed_batches: 0,
-        total_batches: 1,
-        completed_modules: [],
-        total_modules: 1,
-      };
-    else if (url.endsWith("/invocations/old/cancel")) {
-      cancelled = true;
-      payload = {};
-    } else if (url.endsWith("/intelligent-regression?force=true")) {
-      expect(JSON.parse(String(init?.body))).toEqual({ report_ids: [], resume: false });
-      expect(cancelled).toBe(true);
-      expect(released).toBe(true);
-      started = true;
-      saved = fresh;
-      payload = fresh;
-    }
-    return Promise.resolve(new Response(JSON.stringify(payload)));
-  }));
-  render(<V030AuxiliaryReportSelector reportId={23} groupId={7} analysisStatus="completed" />);
+  vi.stubGlobal(
+    "fetch",
+    vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      let payload: unknown = { items: [] };
+      if (url.endsWith("/state")) payload = { enabled: true, can_enable: true };
+      else if (url.endsWith("/current"))
+        payload = { project_id: 1, result: saved };
+      else if (url.endsWith("/active-invocation"))
+        payload = {
+          active: released
+            ? null
+            : {
+                invocation_id: "old",
+                operation_type: "intelligent_regression",
+                project_id: 1,
+                resource_id: 23,
+                stopping: cancelled,
+              },
+        };
+      else if (url.endsWith("/repeat-info"))
+        payload = {
+          same_input: false,
+          has_previous: false,
+          running_same_operation: true,
+          occupied_other: false,
+          active_invocation_id: "old",
+          resume_available: false,
+          completed_batches: 0,
+          total_batches: 1,
+          completed_modules: [],
+          total_modules: 1,
+        };
+      else if (url.endsWith("/invocations/old/cancel")) {
+        cancelled = true;
+        payload = {};
+      } else if (url.endsWith("/intelligent-regression?force=true")) {
+        expect(JSON.parse(String(init?.body))).toEqual({
+          report_ids: [],
+          resume: false,
+        });
+        expect(cancelled).toBe(true);
+        expect(released).toBe(true);
+        started = true;
+        saved = fresh;
+        payload = fresh;
+      }
+      return Promise.resolve(new Response(JSON.stringify(payload)));
+    }),
+  );
+  render(
+    <V030AuxiliaryReportSelector
+      reportId={23}
+      groupId={7}
+      analysisStatus="completed"
+    />,
+  );
   const button = screen.getByRole("button", { name: "生成智能回归建议" });
   await waitFor(() => expect(button).toBeEnabled());
   fireEvent.click(button);
-  fireEvent.click(await screen.findByRole("button", { name: "停止后重新执行" }));
+  fireEvent.click(
+    await screen.findByRole("button", { name: "停止后重新执行" }),
+  );
   await waitFor(() => expect(cancelled).toBe(true));
   expect(started).toBe(false);
   released = true;

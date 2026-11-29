@@ -241,7 +241,10 @@ export function V030AuxiliaryReportSelector({
       // failed or cancelled runs leave the previous effective result untouched.
       if (reportId !== null) {
         try {
-          const saved = await getCurrentIntelligentRegression(groupId, reportId);
+          const saved = await getCurrentIntelligentRegression(
+            groupId,
+            reportId,
+          );
           if (mounted.current && saved.result) setResult(saved.result);
         } catch {
           /* Preserve the original request error when current-result recovery is unavailable. */
@@ -341,7 +344,9 @@ export function V030AuxiliaryReportSelector({
       if (mounted.current) await start(choice.ids, true, resume);
     } catch (caught) {
       if (mounted.current)
-        setGenerationError(caught instanceof Error ? caught.message : "重新执行失败");
+        setGenerationError(
+          caught instanceof Error ? caught.message : "重新执行失败",
+        );
     } finally {
       if (mounted.current) setRestarting(false);
     }

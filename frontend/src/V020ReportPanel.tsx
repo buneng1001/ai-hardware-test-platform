@@ -22,13 +22,18 @@ const lifecycleLabels: Record<string, string> = {
   superseded: "已被新报告覆盖",
 };
 
-function reportAnalysisLabel(report: NonNullable<ReturnType<typeof useV020FactReports>["report"]>) {
+function reportAnalysisLabel(
+  report: NonNullable<ReturnType<typeof useV020FactReports>["report"]>,
+) {
   const status = report.analysis.status;
   if (status === "not_enabled" || status === "not_configured") return "未启用";
   if (status === "completed") return "已完成";
   if (status === "pending") return "进行中";
   if (status === "cancelled") return "已取消";
-  if (status === "failed" && report.analysis.error?.kind === "output_truncated") {
+  if (
+    status === "failed" &&
+    report.analysis.error?.kind === "output_truncated"
+  ) {
     return "未完成：模型返回内容不完整";
   }
   if (status === "failed" && report.analysis.error?.kind === "timeout") {
@@ -196,7 +201,11 @@ export function V020ReportPanel({
   return (
     <>
       <h3 className="v030-workflow-title">01 · 最终测试报告</h3>
-      <div className="prototype-result-grid v030-result-grid">
+      <section
+        id="v030-execution-results"
+        className="prototype-result-grid v030-result-grid"
+        aria-label="自动化与人工执行结果"
+      >
         <V020ExecutionResultCard
           records={reports.executions}
           selectedExecutionId={selectedExecutionId}
@@ -215,224 +224,234 @@ export function V020ReportPanel({
           onOpenManual={() => onOpenManual({ id: groupId, name: groupName })}
           busy={reports.busy}
         />
-      </div>
-      <div className="prototype-report-source-picker v030-history-source">
-        <h4>历史对照报告（可选）</h4>
-        <p className="prototype-muted">
-          仅用于生成本次最终测试报告，独立对照，不计入当前版本统计。不是智能回归的辅助报告。
-        </p>
-        <div className="v030-report-tag-list">
-          {chosenHistory.map((item) => (
-            <span className="v030-regression-tag" key={item.id}>
-              <button
-                type="button"
-                className="v030-report-link"
-                onClick={() => setSourcePreview(item.id)}
-              >
-                报告 #{item.id} · {item.product_version}
-              </button>
-              <button
-                type="button"
-                aria-label={`移除历史报告 #${item.id}`}
-                onClick={() =>
-                  setHistoryIds((ids) => ids.filter((id) => id !== item.id))
-                }
-              >
-                ×
-              </button>
-            </span>
-          ))}
-          {!chosenHistory.length && (
-            <span className="prototype-muted">不纳入历史对照报告</span>
-          )}
-          <button
-            type="button"
-            className="prototype-secondary"
-            aria-expanded={historyExpanded}
-            onClick={() => setHistoryExpanded((value) => !value)}
-          >
-            搜索 / 添加历史对照报告
-          </button>
-        </div>
-        {historyExpanded && (
-          <div className="v030-regression-results">
-            <input
-              aria-label="搜索历史对照报告"
-              placeholder="搜索报告编号、版本、测试组"
-              value={historySearch}
-              onChange={(event) => setHistorySearch(event.target.value)}
-            />
-            <div
-              className="v030-regression-options"
-              aria-label="历史最终报告来源"
-            >
-              {reports.historicalOptions
-                .filter(
-                  (item) =>
-                    !historyIds.includes(item.id) &&
-                    `#${item.id} ${item.product_version} ${item.test_group}`
-                      .toLowerCase()
-                      .includes(historySearch.trim().toLowerCase()),
-                )
-                .map((item) => (
-                  <div className="v030-report-choice" key={item.id}>
-                    <button
-                      type="button"
-                      aria-label={`选择历史报告 #${item.id}`}
-                      onClick={() => setHistoryIds((ids) => [...ids, item.id])}
-                    >
-                      ＋ 报告 #{item.id} · {item.product_version} ·{" "}
-                      {item.test_group} ·{" "}
-                      {item.created_at.slice(0, 16).replace("T", " ")}
-                    </button>
-                    <button
-                      type="button"
-                      className="v030-report-link"
-                      onClick={() => setSourcePreview(item.id)}
-                    >
-                      查看报告 #{item.id}
-                    </button>
-                  </div>
-                ))}
-              {!reports.historicalOptions.length && (
-                <p className="prototype-muted">
-                  当前项目暂无有效历史最终报告。
-                </p>
-              )}
-              {reports.historicalError && (
-                <p role="alert">{reports.historicalError}</p>
-              )}
-            </div>
-          </div>
-        )}
-      </div>
-      <div className="v030-report-generation">
-        <p className="prototype-muted">
-          本次报告来源：自动化 {selectedExecutionId === null ? 0 : 1} 批 · 人工{" "}
-          {selectedManualIds.length} 批 · 历史报告 {historyIds.length} 份
-        </p>
-        {missingSource && (
-          <p role="alert">已保存的某项来源现已不可用，请重新选择后再生成。</p>
-        )}
-        {!canGenerate && (
+      </section>
+      <section
+        id="v030-final-report-generation"
+        aria-label="最终报告生成"
+        className="v030-final-report-generation"
+      >
+        <div className="prototype-report-source-picker v030-history-source">
+          <h4>历史对照报告（可选）</h4>
           <p className="prototype-muted">
-            至少需要一项有效事实来源才能生成最终报告。
+            仅用于生成本次最终测试报告，独立对照，不计入当前版本统计。不是智能回归的辅助报告。
           </p>
-        )}
-      </div>
-      <div className="prototype-report-preview">
-        <div>
-          {report ? (
-            <Status
-              tone={report.lifecycle_status === "current" ? "good" : "warn"}
+          <div className="v030-report-tag-list">
+            {chosenHistory.map((item) => (
+              <span className="v030-regression-tag" key={item.id}>
+                <button
+                  type="button"
+                  className="v030-report-link"
+                  onClick={() => setSourcePreview(item.id)}
+                >
+                  报告 #{item.id} · {item.product_version}
+                </button>
+                <button
+                  type="button"
+                  aria-label={`移除历史报告 #${item.id}`}
+                  onClick={() =>
+                    setHistoryIds((ids) => ids.filter((id) => id !== item.id))
+                  }
+                >
+                  ×
+                </button>
+              </span>
+            ))}
+            {!chosenHistory.length && (
+              <span className="prototype-muted">不纳入历史对照报告</span>
+            )}
+            <button
+              type="button"
+              className="prototype-secondary"
+              aria-expanded={historyExpanded}
+              onClick={() => setHistoryExpanded((value) => !value)}
             >
-              {lifecycleLabels[report.lifecycle_status] ??
-                report.lifecycle_status}
-            </Status>
-          ) : (
-            <Status tone="warn">尚无在线报告</Status>
+              搜索 / 添加历史对照报告
+            </button>
+          </div>
+          {historyExpanded && (
+            <div className="v030-regression-results">
+              <input
+                aria-label="搜索历史对照报告"
+                placeholder="搜索报告编号、版本、测试组"
+                value={historySearch}
+                onChange={(event) => setHistorySearch(event.target.value)}
+              />
+              <div
+                className="v030-regression-options"
+                aria-label="历史最终报告来源"
+              >
+                {reports.historicalOptions
+                  .filter(
+                    (item) =>
+                      !historyIds.includes(item.id) &&
+                      `#${item.id} ${item.product_version} ${item.test_group}`
+                        .toLowerCase()
+                        .includes(historySearch.trim().toLowerCase()),
+                  )
+                  .map((item) => (
+                    <div className="v030-report-choice" key={item.id}>
+                      <button
+                        type="button"
+                        aria-label={`选择历史报告 #${item.id}`}
+                        onClick={() =>
+                          setHistoryIds((ids) => [...ids, item.id])
+                        }
+                      >
+                        ＋ 报告 #{item.id} · {item.product_version} ·{" "}
+                        {item.test_group} ·{" "}
+                        {item.created_at.slice(0, 16).replace("T", " ")}
+                      </button>
+                      <button
+                        type="button"
+                        className="v030-report-link"
+                        onClick={() => setSourcePreview(item.id)}
+                      >
+                        查看报告 #{item.id}
+                      </button>
+                    </div>
+                  ))}
+                {!reports.historicalOptions.length && (
+                  <p className="prototype-muted">
+                    当前项目暂无有效历史最终报告。
+                  </p>
+                )}
+                {reports.historicalError && (
+                  <p role="alert">{reports.historicalError}</p>
+                )}
+              </div>
+            </div>
           )}
-          <h3>
-            {groupName}：
-            {report
-              ? report.snapshot.stage_progress.conclusion
-              : "尚未生成最终报告"}
-          </h3>
-          {report ? (
-            <>
-              <p>
-                报告 #{report.id} · 生成时间{" "}
-                {report.snapshot.basic_information.generated_at
-                  .slice(0, 16)
-                  .replace("T", " ")}{" "}
-                · 数据来源：{report.snapshot.basic_information.contains}
-              </p>
-              {report.snapshot.pass_rate?.overall && (
-                <V020ResultBreakdown
-                  counts={report.snapshot.pass_rate.overall}
-                  label="当前在线事实报告"
-                  variant="ring"
-                />
-              )}
-              {report.snapshot.warnings.map((warning) => (
-                <p key={warning} role="status">
-                  {warning}
-                </p>
-              ))}
-              <p className="prototype-muted">
-                AI 分析状态：{reportAnalysisLabel(report)}
-              </p>
-            </>
-          ) : (
+        </div>
+        <div className="v030-report-generation">
+          <p className="prototype-muted">
+            本次报告来源：自动化 {selectedExecutionId === null ? 0 : 1} 批 ·
+            人工 {selectedManualIds.length} 批 · 历史报告 {historyIds.length} 份
+          </p>
+          {missingSource && (
+            <p role="alert">已保存的某项来源现已不可用，请重新选择后再生成。</p>
+          )}
+          {!canGenerate && (
             <p className="prototype-muted">
-              选择自动化、人工批次或有效历史最终报告后生成事实报告；历史报告只作独立对照，不计入当前版本统计。
+              至少需要一项有效事实来源才能生成最终报告。
             </p>
           )}
         </div>
-        <div className="prototype-actions">
-          <button
-            className="prototype-primary"
-            disabled={reports.busy || !canGenerate || missingSource}
-            onClick={() => setView("generate")}
-            type="button"
-          >
-            生成最终报告
-          </button>
-          <button
-            className="prototype-secondary"
-            onClick={() => setView("history")}
-            type="button"
-          >
-            查看报告列表
-          </button>
-          <button
-            className="prototype-secondary"
-            disabled={!report}
-            onClick={() => {
-              void reports.refreshAnalysis().catch(() => undefined);
-              setView("preview");
-            }}
-            type="button"
-          >
-            预览最新报告（HTML）
-          </button>
-          {report ? (
-            <a
-              className="prototype-secondary prototype-report-download"
-              download
-              href={`/api/fact-reports/${report.id}.txt`}
-            >
-              下载纯文字
-            </a>
-          ) : (
-            <button className="prototype-secondary" disabled type="button">
-              下载纯文字
-            </button>
-          )}
-          {report && (
+        <div className="prototype-report-preview">
+          <div>
+            {report ? (
+              <Status
+                tone={report.lifecycle_status === "current" ? "good" : "warn"}
+              >
+                {lifecycleLabels[report.lifecycle_status] ??
+                  report.lifecycle_status}
+              </Status>
+            ) : (
+              <Status tone="warn">尚无在线报告</Status>
+            )}
+            <h3>
+              {groupName}：
+              {report
+                ? report.snapshot.stage_progress.conclusion
+                : "尚未生成最终报告"}
+            </h3>
+            {report ? (
+              <>
+                <p>
+                  报告 #{report.id} · 生成时间{" "}
+                  {report.snapshot.basic_information.generated_at
+                    .slice(0, 16)
+                    .replace("T", " ")}{" "}
+                  · 数据来源：{report.snapshot.basic_information.contains}
+                </p>
+                {report.snapshot.pass_rate?.overall && (
+                  <V020ResultBreakdown
+                    counts={report.snapshot.pass_rate.overall}
+                    label="当前在线事实报告"
+                    variant="ring"
+                  />
+                )}
+                {report.snapshot.warnings.map((warning) => (
+                  <p key={warning} role="status">
+                    {warning}
+                  </p>
+                ))}
+                <p className="prototype-muted">
+                  AI 分析状态：{reportAnalysisLabel(report)}
+                </p>
+              </>
+            ) : (
+              <p className="prototype-muted">
+                选择自动化、人工批次或有效历史最终报告后生成事实报告；历史报告只作独立对照，不计入当前版本统计。
+              </p>
+            )}
+          </div>
+          <div className="prototype-actions">
             <button
-              className="prototype-secondary"
-              disabled={reports.busy}
-              onClick={() => setDeleteConfirm(true)}
+              className="prototype-primary"
+              disabled={reports.busy || !canGenerate || missingSource}
+              onClick={() => setView("generate")}
               type="button"
             >
-              删除在线报告
+              生成最终报告
             </button>
-          )}
+            <button
+              className="prototype-secondary"
+              onClick={() => setView("history")}
+              type="button"
+            >
+              查看报告列表
+            </button>
+            <button
+              className="prototype-secondary"
+              disabled={!report}
+              onClick={() => {
+                void reports.refreshAnalysis().catch(() => undefined);
+                setView("preview");
+              }}
+              type="button"
+            >
+              预览最新报告（HTML）
+            </button>
+            {report ? (
+              <a
+                className="prototype-secondary prototype-report-download"
+                download
+                href={`/api/fact-reports/${report.id}.txt`}
+              >
+                下载纯文字
+              </a>
+            ) : (
+              <button className="prototype-secondary" disabled type="button">
+                下载纯文字
+              </button>
+            )}
+            {report && (
+              <button
+                className="prototype-secondary"
+                disabled={reports.busy}
+                onClick={() => setDeleteConfirm(true)}
+                type="button"
+              >
+                删除在线报告
+              </button>
+            )}
+          </div>
         </div>
-      </div>
+      </section>
 
-      <V030AuxiliaryReportSelector
-        key={`${groupId}:${report?.id ?? "none"}`}
-        groupId={groupId}
-        reportId={report?.id ?? null}
-        analysisStatus={report?.analysis.status ?? "missing"}
-        mainReport={report}
-        onViewMain={() => {
-          void reports.refreshAnalysis().catch(() => undefined);
-          setView("preview");
-        }}
-      />
+      <div id="v030-regression-area">
+        <V030AuxiliaryReportSelector
+          key={`${groupId}:${report?.id ?? "none"}`}
+          groupId={groupId}
+          reportId={report?.id ?? null}
+          analysisStatus={report?.analysis.status ?? "missing"}
+          mainReport={report}
+          onViewMain={() => {
+            void reports.refreshAnalysis().catch(() => undefined);
+            setView("preview");
+          }}
+        />
+      </div>
 
       {sourcePreview !== null && (
         <V030ReadOnlyReport

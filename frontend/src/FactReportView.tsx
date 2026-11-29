@@ -24,7 +24,12 @@ const analysisStatusLabels: Record<string, string> = {
 };
 
 function analysisMessage(report: FactReport) {
-  if (["completed", "not_enabled", "not_configured"].includes(report.analysis.status)) return "";
+  if (
+    ["completed", "not_enabled", "not_configured"].includes(
+      report.analysis.status,
+    )
+  )
+    return "";
   const errorKind = report.analysis.error?.kind;
   if (report.analysis.status === "failed" && errorKind === "output_truncated") {
     return "模型返回内容不完整，事实报告仍可正常阅读。";
@@ -53,7 +58,9 @@ export function FactReportView({
         </div>
         <div>
           <span>AI 分析状态</span>
-          <strong>{analysisStatusLabels[report.analysis.status] ?? "状态待确认"}</strong>
+          <strong>
+            {analysisStatusLabels[report.analysis.status] ?? "状态待确认"}
+          </strong>
           {analysisMessage(report) && <p>{analysisMessage(report)}</p>}
         </div>
       </div>
@@ -71,7 +78,9 @@ export function FactReportView({
       />
       {report.analysis.status !== "pending" && (
         <button type="button" disabled={busy} onClick={onRetryAnalysis}>
-          {report.analysis.status === "completed" ? "重新运行分析" : "重试报告分析"}
+          {report.analysis.status === "completed"
+            ? "重新运行分析"
+            : "重试报告分析"}
         </button>
       )}
       <iframe

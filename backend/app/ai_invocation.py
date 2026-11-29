@@ -165,6 +165,7 @@ def begin_invocation(
             # Local deterministic workflows still use the shared invocation lock,
             # but must not depend on whichever AI provider happens to be selected.
             import hashlib
+
             selected = {
                 "provider": "local",
                 "endpoint": "local://deterministic",

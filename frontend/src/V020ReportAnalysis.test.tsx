@@ -61,7 +61,9 @@ test("历史 AI 建议中的内部证据键显示为真实模块和测试项目�
       "修复后优先回归 采集，重点复测 录制，并参考 总体测试结论。",
     ),
   ).toHaveLength(1);
-  expect(within(dialog).queryByText(/module:0|record:0:0|stage_progress/)).toBeNull();
+  expect(
+    within(dialog).queryByText(/module:0|record:0:0|stage_progress/),
+  ).toBeNull();
 });
 
 test("AI 分析未启用时展示未启用状态且事实报告仍可查看", async () => {
@@ -116,9 +118,7 @@ test("输出截断时明确提示截断而不是格式不兼容", async () => {
   const dialog = await screen.findByRole("dialog", {
     name: "报告 #5 HTML 预览",
   });
-  expect(
-    within(dialog).getByText(/模型返回内容不完整/),
-  ).toBeVisible();
+  expect(within(dialog).getByText(/模型返回内容不完整/)).toBeVisible();
   expect(
     within(dialog).getByText("下一步：缩小单批范围或提高输出上限后重试"),
   ).toBeVisible();
@@ -152,7 +152,9 @@ test("AI 分析失败时展示接口原因，并支持单独重试成功", async
     name: "报告 #5 HTML 预览",
   });
   expect(within(dialog).getByText("分析未完成")).toBeVisible();
-  expect(within(dialog).getByText("AI 分析未完成：模型请求超时。")).toBeVisible();
+  expect(
+    within(dialog).getByText("AI 分析未完成：模型请求超时。"),
+  ).toBeVisible();
   expect(
     within(dialog).getByText("下一步：检查网络或缩小请求范围后重试"),
   ).toBeVisible();
@@ -378,9 +380,24 @@ test("AI 分析完成后按结论、成果、问题和风险分层展示，并�
   const analysis = completedAnalysis();
   analysis.output!.quality_status = "undetermined";
   analysis.output!.overall_evaluation = {
-    main_issues: [{ content: "自动化模拟失败尚待实机核实。", evidence_refs: ["record:0:0"] }],
-    quality_risks: [{ content: "当前证据不足以确认实机图像质量。", evidence_refs: ["record:0:0"] }],
-    next_steps: [{ content: "先核对判定口径，再完成实机复测。", evidence_refs: ["record:0:0"] }],
+    main_issues: [
+      {
+        content: "自动化模拟失败尚待实机核实。",
+        evidence_refs: ["record:0:0"],
+      },
+    ],
+    quality_risks: [
+      {
+        content: "当前证据不足以确认实机图像质量。",
+        evidence_refs: ["record:0:0"],
+      },
+    ],
+    next_steps: [
+      {
+        content: "先核对判定口径，再完成实机复测。",
+        evidence_refs: ["record:0:0"],
+      },
+    ],
   };
   analysis.output!.stage_recommendation.content =
     "本轮纳入报告的执行记录共 2 项：通过 0 项、失败 1 项、阻塞 0 项、未执行 1 项。自动化记录包含模拟执行，不能单独作为实机质量结论。";
@@ -419,21 +436,37 @@ test("AI 分析完成后按结论、成果、问题和风险分层展示，并�
   });
   expect(within(dialog).getByText("分析已完成")).toBeVisible();
   expect(within(dialog).getByText("本轮验证未达标")).toBeVisible();
-  expect(within(dialog).getByText(/不代表已经确认产品质量不合格/)).toBeVisible();
-  expect(within(dialog).getByText("自动化模拟失败尚待实机核实。")).toBeVisible();
   expect(
-    within(dialog).getByText("自动化记录包含模拟执行，不能单独作为实机质量结论。"),
+    within(dialog).getByText(/不代表已经确认产品质量不合格/),
+  ).toBeVisible();
+  expect(
+    within(dialog).getByText("自动化模拟失败尚待实机核实。"),
+  ).toBeVisible();
+  expect(
+    within(dialog).getByText(
+      "自动化记录包含模拟执行，不能单独作为实机质量结论。",
+    ),
   ).toBeVisible();
   expect(within(dialog).queryByText(/本轮纳入报告的执行记录共/)).toBeNull();
   const executionTable = dialog.querySelector(
     "table.v030-analysis-execution-table",
   ) as HTMLTableElement;
   expect(executionTable).not.toBeNull();
-  expect(within(executionTable).getByRole("columnheader", { name: "记录总数" })).toBeVisible();
-  expect(within(executionTable).getByRole("row", { name: /合计 2 0 1 0 1/ })).toBeVisible();
-  expect(within(dialog).getByRole("heading", { name: "重点测试方向（2 项）" })).toBeVisible();
-  const highPriority = within(dialog).getByText("高优先级（1 项）").closest("details");
-  const mediumPriority = within(dialog).getByText("中优先级（1 项）").closest("details");
+  expect(
+    within(executionTable).getByRole("columnheader", { name: "记录总数" }),
+  ).toBeVisible();
+  expect(
+    within(executionTable).getByRole("row", { name: /合计 2 0 1 0 1/ }),
+  ).toBeVisible();
+  expect(
+    within(dialog).getByRole("heading", { name: "重点测试方向（2 项）" }),
+  ).toBeVisible();
+  const highPriority = within(dialog)
+    .getByText("高优先级（1 项）")
+    .closest("details");
+  const mediumPriority = within(dialog)
+    .getByText("中优先级（1 项）")
+    .closest("details");
   expect(highPriority).toHaveAttribute("open");
   expect(mediumPriority).not.toHaveAttribute("open");
   expect(
@@ -454,9 +487,7 @@ test("AI 分析完成后按结论、成果、问题和风险分层展示，并�
   expect(
     within(dialog).getByRole("heading", { name: "测试项目总览" }),
   ).toBeVisible();
-  expect(
-    within(dialog).getAllByText("不通过").length,
-  ).toBeGreaterThan(0);
+  expect(within(dialog).getAllByText("不通过").length).toBeGreaterThan(0);
 });
 
 test("专业测试分析按优先级合并缺口风险和测试方向，历史格式保持兼容", async () => {
@@ -508,15 +539,21 @@ test("专业测试分析按优先级合并缺口风险和测试方向，历史�
   const keyIssues = within(dialog)
     .getByRole("heading", { name: "主要问题" })
     .closest(".v030-analysis-block") as HTMLElement;
-  const high = within(keyIssues).getByText(/实机功能覆盖：仅有模拟证据/).closest("li")!;
-  const medium = within(keyIssues).getByText(/录像性能：缺少性能证据/).closest("li")!;
+  const high = within(keyIssues)
+    .getByText(/实机功能覆盖：仅有模拟证据/)
+    .closest("li")!;
+  const medium = within(keyIssues)
+    .getByText(/录像性能：缺少性能证据/)
+    .closest("li")!;
   expect(
     high.compareDocumentPosition(medium) & Node.DOCUMENT_POSITION_FOLLOWING,
   ).toBeTruthy();
   const nextSteps = within(dialog)
     .getByRole("heading", { name: "后续验证重点" })
     .closest(".v030-analysis-block") as HTMLElement;
-  expect(within(nextSteps).getByText("实机功能覆盖：补齐实机功能验证")).toBeVisible();
+  expect(
+    within(nextSteps).getByText("实机功能覆盖：补齐实机功能验证"),
+  ).toBeVisible();
   expect(within(dialog).queryByText("product_profile")).toBeNull();
   expect(within(dialog).queryByText("execution_context")).toBeNull();
   expect(
@@ -603,7 +640,8 @@ test("跨模块关联分析只展示具有两个不同模块证据的分析方�
   const mediumPriority = priorityDetails[1] as HTMLDetailsElement;
   expect(highPriority.open).toBe(true);
   expect(mediumPriority.open).toBe(false);
-  const singleModuleDirection = within(mediumPriority).getByText(/单模块录制边界/);
+  const singleModuleDirection =
+    within(mediumPriority).getByText(/单模块录制边界/);
   expect(singleModuleDirection).not.toBeVisible();
   fireEvent.click(within(mediumPriority).getByText("中优先级（1 项）"));
   expect(singleModuleDirection).toBeVisible();
@@ -645,7 +683,10 @@ test("整体评价明确展示本轮质量状态和已验证成果，不把总�
     basic_information: {
       ...baseSnapshot.basic_information,
       automation_execution: baseSnapshot.basic_information.automation_execution
-        ? { ...baseSnapshot.basic_information.automation_execution, execution_mode: "real" }
+        ? {
+            ...baseSnapshot.basic_information.automation_execution,
+            execution_mode: "real",
+          }
         : null,
     },
     scope_overview: {
@@ -689,10 +730,12 @@ test("整体评价明确展示本轮质量状态和已验证成果，不把总�
     quality_risks: [],
     next_steps: [],
   };
-  analysis.output!.verified_strengths = [{
-    content: "设备连接与录制基础能力已通过本轮验证。",
-    evidence_refs: ["record:0:0"],
-  }];
+  analysis.output!.verified_strengths = [
+    {
+      content: "设备连接与录制基础能力已通过本轮验证。",
+      evidence_refs: ["record:0:0"],
+    },
+  ];
   stubReportApi({
     ...baseState(),
     history: [reportHistoryItem(5)],
@@ -710,9 +753,15 @@ test("整体评价明确展示本轮质量状态和已验证成果，不把总�
   expect(
     within(dialog).getByRole("heading", { name: "已验证成果" }),
   ).toBeVisible();
-  expect(within(dialog).getByRole("heading", { name: "主要问题" })).toBeVisible();
-  expect(within(dialog).getByRole("heading", { name: "质量风险" })).toBeVisible();
-  expect(within(dialog).getByRole("heading", { name: "后续验证重点" })).toBeVisible();
+  expect(
+    within(dialog).getByRole("heading", { name: "主要问题" }),
+  ).toBeVisible();
+  expect(
+    within(dialog).getByRole("heading", { name: "质量风险" }),
+  ).toBeVisible();
+  expect(
+    within(dialog).getByRole("heading", { name: "后续验证重点" }),
+  ).toBeVisible();
   expect(
     within(dialog).getByText("设备连接与录制基础能力已通过本轮验证。"),
   ).toBeVisible();
@@ -724,7 +773,9 @@ test("整体评价明确展示本轮质量状态和已验证成果，不把总�
     within(executionTable).getByRole("row", { name: /合计 1 1 0 0 0/ }),
   ).toBeVisible();
   expect(
-    within(dialog).getByText("本轮范围仅覆盖当前选定的自动化记录，结论不外推至未覆盖能力。"),
+    within(dialog).getByText(
+      "本轮范围仅覆盖当前选定的自动化记录，结论不外推至未覆盖能力。",
+    ),
   ).toBeVisible();
   expect(
     within(dialog).queryByRole("heading", { name: "后续验证计划" }),

@@ -55,7 +55,9 @@ function itemAnchor(number: string) {
 }
 
 function moduleAnchor(domain: FactReportDomainSection, number: string) {
-  return "rpt-module-" + domain.key + "-" + number.replace(/[^0-9a-zA-Z-]/g, "-");
+  return (
+    "rpt-module-" + domain.key + "-" + number.replace(/[^0-9a-zA-Z-]/g, "-")
+  );
 }
 
 function ReportResultRow({ record }: { record: FactReportSnapshotRecord }) {
@@ -101,8 +103,13 @@ function ReportResultRow({ record }: { record: FactReportSnapshotRecord }) {
 
 function ReportItem({ item }: { item: FactReportTestItem }) {
   return (
-    <section className="prototype-report-test-item" id={itemAnchor(item.number)}>
-      <h4>{item.number} {item.name}</h4>
+    <section
+      className="prototype-report-test-item"
+      id={itemAnchor(item.number)}
+    >
+      <h4>
+        {item.number} {item.name}
+      </h4>
       <dl className="prototype-report-item-meta">
         <div>
           <dt>a) 实际测试环境</dt>
@@ -135,7 +142,13 @@ function ReportItem({ item }: { item: FactReportTestItem }) {
             {item.records.length ? (
               item.records.map((record, index) => (
                 <ReportResultRow
-                  key={(record.case_number || "case") + "-" + record.source + "-" + index}
+                  key={
+                    (record.case_number || "case") +
+                    "-" +
+                    record.source +
+                    "-" +
+                    index
+                  }
                   record={record}
                 />
               ))
@@ -154,7 +167,9 @@ function ReportItem({ item }: { item: FactReportTestItem }) {
         <Status tone={statusTone(item.conclusion)}>{item.conclusion}</Status>
       </p>
       {item.consistency_note && (
-        <p className="prototype-report-consistency-note">{item.consistency_note}</p>
+        <p className="prototype-report-consistency-note">
+          {item.consistency_note}
+        </p>
       )}
     </section>
   );
@@ -173,14 +188,20 @@ function ReportOverview({ sections }: { sections: FactReportDomainSection[] }) {
       <div className="prototype-report-overview-domains">
         {sections.map((domain) => {
           const items = domain.modules.flatMap((module) => module.items);
-          const passed = items.filter((item) => item.conclusion === "通过").length;
-          const failed = items.filter((item) => item.conclusion === "不通过").length;
+          const passed = items.filter(
+            (item) => item.conclusion === "通过",
+          ).length;
+          const failed = items.filter(
+            (item) => item.conclusion === "不通过",
+          ).length;
           const pending = items.length - passed - failed;
           const summary = [
             passed > 0 ? `通过 ${passed}` : "",
             failed > 0 ? `不通过 ${failed}` : "",
             pending > 0 ? `待处理 ${pending}` : "",
-          ].filter(Boolean).join(" · ");
+          ]
+            .filter(Boolean)
+            .join(" · ");
 
           return (
             <details
@@ -213,7 +234,9 @@ function ReportOverview({ sections }: { sections: FactReportDomainSection[] }) {
                       {module.items.map((item) => (
                         <li key={item.number}>
                           <a href={`#${itemAnchor(item.number)}`}>
-                            <span>{item.number} {item.name}</span>
+                            <span>
+                              {item.number} {item.name}
+                            </span>
                           </a>
                           <Status tone={statusTone(item.conclusion)}>
                             {item.conclusion}
@@ -222,7 +245,8 @@ function ReportOverview({ sections }: { sections: FactReportDomainSection[] }) {
                       ))}
                     </ul>
                   </section>
-                ))}              </div>
+                ))}{" "}
+              </div>
             </details>
           );
         })}
@@ -230,7 +254,8 @@ function ReportOverview({ sections }: { sections: FactReportDomainSection[] }) {
     </section>
   );
 }
-function ReportDomains({ sections }: { sections: FactReportDomainSection[] }) {  return (
+function ReportDomains({ sections }: { sections: FactReportDomainSection[] }) {
+  return (
     <>
       {sections.map((domain) => (
         <section
@@ -253,7 +278,9 @@ function ReportDomains({ sections }: { sections: FactReportDomainSection[] }) { 
               id={moduleAnchor(domain, module.number)}
               key={module.number}
             >
-              <h3>{module.number} {module.name}</h3>
+              <h3>
+                {module.number} {module.name}
+              </h3>
               {module.items.map((item) => (
                 <ReportItem key={item.number} item={item} />
               ))}
@@ -291,7 +318,10 @@ function ReportHistoryComparison({
             <article key={item.report_id}>
               <header>
                 <div>
-                  <h3><span>{item.product_version}</span> · <span>{item.test_group}</span></h3>
+                  <h3>
+                    <span>{item.product_version}</span> ·{" "}
+                    <span>{item.test_group}</span>
+                  </h3>
                   <small>历史报告 #{item.report_id}</small>
                 </div>
                 <strong>{formatPercent(overall.rate)}</strong>
@@ -307,10 +337,15 @@ function ReportHistoryComparison({
                 </div>
                 <div>
                   <span>通过 / 失败</span>
-                  <strong>{overall.passed} / {overall.failed}</strong>
+                  <strong>
+                    {overall.passed} / {overall.failed}
+                  </strong>
                 </div>
               </div>
-              <p>阶段结论：{item.statistics_snapshot.stage_progress.conclusion || "未记录"}</p>
+              <p>
+                阶段结论：
+                {item.statistics_snapshot.stage_progress.conclusion || "未记录"}
+              </p>
               <small>生成时间：{formatDateTime(item.generated_at)}</small>
             </article>
           );
@@ -396,7 +431,8 @@ export function V020ReportPreviewDialog({
             ← 返回报告列表
           </button>
           <span>
-            最终测试报告 · {groupName} · {lifecycleLabels[report.lifecycle_status]}
+            最终测试报告 · {groupName} ·{" "}
+            {lifecycleLabels[report.lifecycle_status]}
           </span>
           <button
             className="prototype-report-close"
@@ -411,7 +447,9 @@ export function V020ReportPreviewDialog({
         <details className="prototype-report-toc">
           <summary>报告目录</summary>
           <ol>
-            <li><a href="#rpt-overview">测试项目总览</a></li>
+            <li>
+              <a href="#rpt-overview">测试项目总览</a>
+            </li>
             {reportSections.map((domain) => (
               <li key={domain.key}>
                 <a href={"#rpt-domain-" + domain.key}>
@@ -420,21 +458,29 @@ export function V020ReportPreviewDialog({
               </li>
             ))}
             {snapshot.historical_reports?.length ? (
-              <li><a href="#rpt-history">历史最终报告对照</a></li>
+              <li>
+                <a href="#rpt-history">历史最终报告对照</a>
+              </li>
             ) : null}
-            <li><a href="#rpt-ai">AI 测试分析</a></li>
+            <li>
+              <a href="#rpt-ai">AI 测试分析</a>
+            </li>
           </ol>
         </details>
 
         <article className="prototype-report-document prototype-report-document--classic">
           <header>
             <div>
-              <span className="prototype-kicker">ORIGIN FOUNDRY · TEST REPORT</span>
+              <span className="prototype-kicker">
+                ORIGIN FOUNDRY · TEST REPORT
+              </span>
               <h1>
                 <span>{basic.project_name || groupName}</span>
                 <span>最终测试报告</span>
               </h1>
-              <p>{basic.product_name} · {basic.product_version} · {groupName}</p>
+              <p>
+                {basic.product_name} · {basic.product_version} · {groupName}
+              </p>
               <p className="prototype-report-generated-at">
                 数据来源：{basic.contains || "未记录"}
               </p>
@@ -459,7 +505,9 @@ export function V020ReportPreviewDialog({
 
           <ReportOverview sections={reportSections} />
           <ReportDomains sections={reportSections} />
-          <ReportHistoryComparison reports={snapshot.historical_reports ?? []} />
+          <ReportHistoryComparison
+            reports={snapshot.historical_reports ?? []}
+          />
 
           <V020ReportAnalysisSection
             busy={busy}
@@ -480,7 +528,6 @@ export function V020ReportPreviewDialog({
             </a>
           </div>
         </article>
-
       </section>
     </div>
   );
