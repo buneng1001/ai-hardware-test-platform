@@ -116,6 +116,27 @@
     overflow-x: auto;
   }
 
+  .prototype-sidebar-results-navigation {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 4px;
+    margin: 0 4px;
+    padding: 0 8px;
+    border-left: 1px solid var(--prototype-color-line);
+    overflow-x: auto;
+  }
+
+  .prototype-shell--sidebar aside .prototype-sidebar-results-navigation button {
+    flex: 0 0 auto;
+    min-height: 34px;
+    white-space: nowrap;
+  }
+
+  .prototype-shell--collapsed .prototype-sidebar-results-navigation {
+    display: none;
+  }
+
   .prototype-sidebar-exit {
     display: flex;
     flex-direction: row;

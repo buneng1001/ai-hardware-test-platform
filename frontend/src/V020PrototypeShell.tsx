@@ -1,9 +1,13 @@
-import { useState, type ReactNode } from "react";
+import { Fragment, useState, type ReactNode } from "react";
 
 import { AiGlobalSwitch } from "./AiGlobalSwitch";
 import { PROTOTYPE_BRAND } from "./V020PrototypeBrand";
 import { PrototypeBrandGlyph } from "./V020PrototypeBrandGlyph";
-import { sections, type SectionKey } from "./V020PrototypeShared";
+import {
+  REGRESSION_OVERVIEW_EXPAND_EVENT,
+  sections,
+  type SectionKey,
+} from "./V020PrototypeShared";
 
 const SIDEBAR_STORAGE_KEY = "iris-test-sidebar-collapsed";
 
@@ -29,6 +33,31 @@ function initialSidebarState() {
   if (saved !== null) return saved === "true";
   return window.matchMedia?.("(max-width: 1180px)").matches ?? false;
 }
+
+const resultNavigation = [
+  {
+    key: "execution",
+    label: "执行结果",
+    target: "v030-execution-results",
+  },
+  {
+    key: "report",
+    label: "最终报告生成",
+    target: "v030-final-report-generation",
+  },
+  {
+    key: "regression-overview",
+    label: "回归总览",
+    target: "v030-regression-overview",
+  },
+  {
+    key: "regression-cases",
+    label: "回归用例",
+    target: "v030-regression-cases",
+  },
+] as const;
+
+type ResultNavigationKey = (typeof resultNavigation)[number]["key"];
 
 function NavigationIcon({ section }: { section: SectionKey }) {
   const paths: Record<SectionKey, ReactNode> = {
@@ -93,12 +122,26 @@ export function PrototypeWorkspaceShell({
   children: ReactNode;
 }) {
   const [collapsed, setCollapsed] = useState(initialSidebarState);
+  const [activeResultNavigation, setActiveResultNavigation] =
+    useState<ResultNavigationKey>("execution");
   const toggleSidebar = () => {
     setCollapsed((current) => {
       const next = !current;
       storeSidebarState(next);
       return next;
     });
+  };
+  const navigateResultSection = (item: (typeof resultNavigation)[number]) => {
+    setActiveResultNavigation(item.key);
+    if (item.key === "regression-overview") {
+      window.dispatchEvent(new Event(REGRESSION_OVERVIEW_EXPAND_EVENT));
+    }
+    const target =
+      document.getElementById(item.target) ??
+      (item.key.startsWith("regression-")
+        ? document.getElementById("v030-regression-area")
+        : null);
+    target?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
   // 侧边栏和顶栏显示当前真正打开的项目与版本，未打开时给出明确占位。
   const currentProject = projectName ?? "未打开项目";
@@ -145,16 +188,44 @@ export function PrototypeWorkspaceShell({
         <nav className="prototype-sidebar-navigation" aria-label="工作区导航">
           <span className="prototype-sidebar-label">项目导航</span>
           {sections.map((item) => (
-            <button
-              aria-label={item.label}
-              className={section === item.key ? "prototype-nav-active" : ""}
-              key={item.key}
-              title={collapsed ? item.label : undefined}
-              onClick={() => onSectionChange(item.key)}
-            >
-              <NavigationIcon section={item.key} />
-              <span className="prototype-nav-text">{item.label}</span>
-            </button>
+            <Fragment key={item.key}>
+              <button
+                aria-label={item.label}
+                className={section === item.key ? "prototype-nav-active" : ""}
+                title={collapsed ? item.label : undefined}
+                onClick={() => onSectionChange(item.key)}
+              >
+                <NavigationIcon section={item.key} />
+                <span className="prototype-nav-text">{item.label}</span>
+              </button>
+              {item.key === "results" && section === "results" && (
+                <div
+                  className="prototype-sidebar-results-navigation"
+                  role="group"
+                  aria-label="执行与结果导航"
+                  hidden={collapsed}
+                >
+                  {resultNavigation.map((subItem) => (
+                    <button
+                      key={subItem.key}
+                      type="button"
+                      aria-label={subItem.label}
+                      aria-current={
+                        activeResultNavigation === subItem.key
+                          ? "location"
+                          : undefined
+                      }
+                      title={collapsed ? subItem.label : undefined}
+                      onClick={() => navigateResultSection(subItem)}
+                    >
+                      <span className="prototype-sidebar-subnav-label">
+                        {subItem.label}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </Fragment>
           ))}
           <div className="prototype-sidebar-exit">
             <button

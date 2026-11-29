@@ -164,6 +164,50 @@ test("人工测试结果使用统一表格录入", async () => {
   ).toBeVisible();
 });
 
+test("执行与结果左侧导航提供四个子入口并定位到对应区域", async () => {
+  const scrollIntoView = vi.fn();
+  Object.defineProperty(HTMLElement.prototype, "scrollIntoView", {
+    configurable: true,
+    value: scrollIntoView,
+  });
+
+  await renderWorkspace();
+  fireEvent.click(screen.getByRole("button", { name: "执行与结果" }));
+  await screen.findByText("当前在线报告");
+
+  const navigation = screen.getByRole("group", { name: "执行与结果导航" });
+  const labels = ["执行结果", "最终报告生成", "回归总览", "回归用例"];
+  for (const label of labels) {
+    expect(
+      within(navigation).getByRole("button", { name: label }),
+    ).toBeVisible();
+  }
+  expect(navigation).not.toHaveTextContent(/\b0[1-4]\b/);
+
+  fireEvent.click(within(navigation).getByRole("button", { name: "执行结果" }));
+  expect(scrollIntoView).toHaveBeenLastCalledWith({
+    behavior: "smooth",
+    block: "start",
+  });
+  expect(document.getElementById("v030-execution-results")).not.toBeNull();
+
+  fireEvent.click(
+    within(navigation).getByRole("button", { name: "最终报告生成" }),
+  );
+  expect(
+    document.getElementById("v030-final-report-generation"),
+  ).not.toBeNull();
+
+  fireEvent.click(within(navigation).getByRole("button", { name: "回归总览" }));
+  expect(document.getElementById("v030-regression-area")).not.toBeNull();
+
+  fireEvent.click(within(navigation).getByRole("button", { name: "回归用例" }));
+  expect(document.getElementById("v030-regression-area")).not.toBeNull();
+
+  fireEvent.click(screen.getByRole("button", { name: "收起侧边栏" }));
+  expect(navigation).not.toBeVisible();
+});
+
 test("执行结果使用浅色测试组选择区并展示真实最终报告与下载入口", async () => {
   await renderWorkspace();
 
