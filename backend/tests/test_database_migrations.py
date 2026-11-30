@@ -251,3 +251,26 @@ def test_version_twenty_assignment_upgrade_removes_orphaned_group_relation(tmp_p
         assert connection.execute(
             "SELECT 1 FROM sqlite_master WHERE type = 'trigger' AND name = 'automation_execution_snapshots_immutable'"
         ).fetchone()
+
+
+def test_regression_manual_application_migration_creates_idempotent_trace_table(tmp_path, monkeypatch):
+    monkeypatch.setenv("APP_DATA_DIR", str(tmp_path))
+    with open_database() as connection:
+        columns = {row[1] for row in connection.execute("PRAGMA table_info(regression_manual_applications)").fetchall()}
+        indexes = {row[1] for row in connection.execute("PRAGMA index_list(regression_manual_applications)").fetchall()}
+        foreign_keys = connection.execute("PRAGMA foreign_key_list(regression_manual_applications)").fetchall()
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == LATEST_SCHEMA_VERSION
+    assert {
+        "project_id",
+        "invocation_id",
+        "main_report_id",
+        "recommendation_kind",
+        "recommendation_id",
+        "target_product_version_id",
+        "source_test_case_id",
+        "source_case_number",
+        "recommendation_snapshot",
+        "applied_at",
+    } <= columns
+    assert "idx_regression_manual_applications_invocation" in indexes
+    assert {row[2] for row in foreign_keys} == {"projects", "product_versions", "source_test_cases"}

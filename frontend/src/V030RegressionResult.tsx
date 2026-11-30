@@ -7,7 +7,14 @@ import {
   type ReactNode,
 } from "react";
 import { REGRESSION_OVERVIEW_EXPAND_EVENT } from "./V020PrototypeShared";
-import { getFactReport, type RegressionResult } from "./factReportsApi";
+import {
+  applyManualRegression,
+  getFactReport,
+  type RegressionApplicationFailure,
+  type RegressionApplicationSummary,
+  type RegressionResult,
+} from "./factReportsApi";
+import { getProject, type ProductVersion } from "./projectsApi";
 import "./V030RegressionResult.css";
 
 type RegressionObjectType = "existing" | "new";
@@ -30,6 +37,9 @@ type RegressionRow = {
   steps: string;
   expectedResult: string;
   sourceFindings: RegressionResult["candidates"][number]["source_findings"];
+  application?: RegressionApplicationSummary | null;
+  completionStatus: "ready" | "needs_details";
+  applicationFailure?: RegressionApplicationFailure | null;
 };
 
 const PAGE_SIZE = 20;
@@ -160,6 +170,20 @@ export function V030RegressionResult({ result }: { result: RegressionResult }) {
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
   const [summaryExpanded, setSummaryExpanded] = useState(true);
   const allBox = useRef<HTMLInputElement>(null);
+  const [applicationByKey, setApplicationByKey] = useState<
+    Record<string, RegressionApplicationSummary>
+  >({});
+  const [applicationFailureByKey, setApplicationFailureByKey] = useState<
+    Record<string, RegressionApplicationFailure | null>
+  >({});
+  const [applyDialogOpen, setApplyDialogOpen] = useState(false);
+  const [applyVersions, setApplyVersions] = useState<ProductVersion[]>([]);
+  const [applyVersionsLoading, setApplyVersionsLoading] = useState(false);
+  const [applyVersionsError, setApplyVersionsError] = useState("");
+  const [applyTargetVersionId, setApplyTargetVersionId] = useState("");
+  const [applyBusy, setApplyBusy] = useState(false);
+  const [applyMessage, setApplyMessage] = useState("");
+  const [applyError, setApplyError] = useState("");
 
   const existingRecommendations = result.existing_case_recommendations ?? [];
   const rows = useMemo<RegressionRow[]>(() => {
@@ -186,6 +210,15 @@ export function V030RegressionResult({ result }: { result: RegressionResult }) {
         steps: item.steps ?? "",
         expectedResult: item.expected_result ?? "",
         sourceFindings: item.source_findings,
+        application: item.application ?? null,
+        applicationFailure: item.application_failure ?? null,
+        completionStatus:
+          item.preconditions?.trim() &&
+          item.input?.trim() &&
+          item.steps?.trim() &&
+          item.expected_result?.trim()
+            ? "ready"
+            : "needs_details",
       }),
     );
     const newRows: RegressionRow[] = result.candidates.map((item) => ({
@@ -206,6 +239,9 @@ export function V030RegressionResult({ result }: { result: RegressionResult }) {
       steps: item.steps,
       expectedResult: item.expected_result,
       sourceFindings: item.source_findings,
+      application: item.application ?? null,
+      applicationFailure: item.application_failure ?? null,
+      completionStatus: item.completion_status ?? "ready",
     }));
     return [...existingRows, ...newRows];
   }, [existingRecommendations, result.candidates]);
@@ -230,6 +266,24 @@ export function V030RegressionResult({ result }: { result: RegressionResult }) {
       ),
     [rows, module, riskLevel, recommendationLevel, caseType, objectType],
   );
+  const applicationFor = (item: RegressionRow) =>
+    applicationByKey[item.key] ?? item.application ?? null;
+  const failureFor = (item: RegressionRow) =>
+    Object.prototype.hasOwnProperty.call(applicationFailureByKey, item.key)
+      ? applicationFailureByKey[item.key]
+      : (item.applicationFailure ?? null);
+  const selectableMatched = matched.filter(
+    (item) => !applicationFor(item) && item.completionStatus === "ready",
+  );
+  const selectedRows = rows.filter(
+    (item) => selected.has(item.key) && !applicationFor(item),
+  );
+  const selectedManualRows = selectedRows.filter(
+    (item) => item.caseType === "manual" && item.completionStatus === "ready",
+  );
+  const selectedAutomationCount = selectedRows.filter(
+    (item) => item.caseType === "automation",
+  ).length;
   const pageCount = Math.max(1, Math.ceil(matched.length / PAGE_SIZE));
   const currentPage = Math.min(page, pageCount);
   const visibleRows = matched.slice(
@@ -237,8 +291,9 @@ export function V030RegressionResult({ result }: { result: RegressionResult }) {
     currentPage * PAGE_SIZE,
   );
   const allMatched =
-    matched.length > 0 && matched.every((item) => selected.has(item.key));
-  const someMatched = matched.some((item) => selected.has(item.key));
+    selectableMatched.length > 0 &&
+    selectableMatched.every((item) => selected.has(item.key));
+  const someMatched = selectableMatched.some((item) => selected.has(item.key));
 
   useEffect(() => {
     if (allBox.current)
@@ -254,6 +309,12 @@ export function V030RegressionResult({ result }: { result: RegressionResult }) {
     setRecommendationLevel("");
     setCaseType("");
     setObjectType("");
+    setApplicationByKey({});
+    setApplyDialogOpen(false);
+    setApplicationFailureByKey({});
+    setApplyTargetVersionId("");
+    setApplyMessage("");
+    setApplyError("");
   }, [result.invocation_id]);
   useEffect(() => {
     setSummaryExpanded(true);
@@ -276,14 +337,14 @@ export function V030RegressionResult({ result }: { result: RegressionResult }) {
   const selectMatched = (checked: boolean) =>
     setSelected((previous) => {
       const next = new Set(previous);
-      for (const item of matched)
+      for (const item of selectableMatched)
         checked ? next.add(item.key) : next.delete(item.key);
       return next;
     });
   const invert = () =>
     setSelected((previous) => {
       const next = new Set(previous);
-      for (const item of matched)
+      for (const item of selectableMatched)
         next.has(item.key) ? next.delete(item.key) : next.add(item.key);
       return next;
     });
@@ -335,6 +396,119 @@ export function V030RegressionResult({ result }: { result: RegressionResult }) {
       }
     } finally {
       if (sequence === sourceSequence.current) setSourceBusy(null);
+    }
+  };
+
+  const openApplyDialog = async () => {
+    if (!selectedManualRows.length) return;
+    setApplyDialogOpen(true);
+    setApplyVersionsLoading(true);
+    setApplyVersionsError("");
+    setApplyTargetVersionId("");
+    setApplyMessage("");
+    setApplyError("");
+    try {
+      const project = await getProject(result.project_id);
+      setApplyVersions(project.product_versions);
+      if (!project.product_versions.length)
+        setApplyVersionsError(
+          "当前项目还没有可选的产品版本，请先创建产品版本。",
+        );
+    } catch (error) {
+      setApplyVersionsError(
+        error instanceof Error ? error.message : "产品版本列表加载失败",
+      );
+    } finally {
+      setApplyVersionsLoading(false);
+    }
+  };
+
+  const confirmApply = async () => {
+    if (!applyTargetVersionId || !selectedManualRows.length || applyBusy)
+      return;
+    setApplyBusy(true);
+    setApplyError("");
+    setApplyMessage("");
+    try {
+      const response = await applyManualRegression(result.main_report_id, {
+        target_product_version_id: Number(applyTargetVersionId),
+        items: selectedManualRows.map((item) => ({
+          kind: item.objectType,
+          id: item.id,
+        })),
+      });
+      const keysByIdentity = new Map(
+        selectedManualRows.map((item) => [
+          item.objectType + ":" + item.id,
+          item.key,
+        ]),
+      );
+      const nextApplications: Record<string, RegressionApplicationSummary> = {};
+      const completedKeys = new Set<string>();
+      setApplicationFailureByKey((previous) => {
+        const next = { ...previous };
+        for (const item of response.results) {
+          const key = keysByIdentity.get(item.kind + ":" + item.id);
+          if (!key) continue;
+          if (item.status === "failed") {
+            next[key] = {
+              kind: item.kind,
+              id: item.id,
+              target_product_version_id: item.target_product_version_id,
+              target_product_version: item.target_product_version,
+              failure_stage: item.failure_stage ?? "数据库事务",
+              message: item.message,
+              source_record_created: item.source_record_created,
+              next_step: item.next_step,
+              failed_at: item.failed_at ?? "",
+            };
+          } else {
+            next[key] = null;
+          }
+        }
+        return next;
+      });
+      for (const item of response.results) {
+        const key = keysByIdentity.get(item.kind + ":" + item.id);
+        if (!key || item.status === "failed") continue;
+        nextApplications[key] = {
+          target_product_version_id: item.target_product_version_id,
+          target_product_version: item.target_product_version,
+          source_test_case_id: item.source_test_case_id!,
+          case_number: item.case_number!,
+          applied_at: item.applied_at!,
+        };
+        completedKeys.add(key);
+      }
+      setApplicationByKey((previous) => ({ ...previous, ...nextApplications }));
+      setSelected((previous) => {
+        const next = new Set(previous);
+        for (const key of completedKeys) next.delete(key);
+        return next;
+      });
+      const applied = response.results.filter(
+        (item) => item.status === "applied",
+      ).length;
+      const alreadyApplied = response.results.filter(
+        (item) => item.status === "already_applied",
+      ).length;
+      const failed = response.results.filter(
+        (item) => item.status === "failed",
+      );
+      setApplyMessage(
+        `本次新增 ${applied} 条，此前已加入 ${alreadyApplied} 条，失败 ${failed.length} 条。`,
+      );
+      if (failed.length) {
+        setApplyError(failed.map((item) => item.message).join("；"));
+      } else {
+        setApplyDialogOpen(false);
+      }
+    } catch (error) {
+      setApplyError(
+        error instanceof Error ? error.message : "应用失败，请检查网络后重试",
+      );
+    } finally {
+      setApplyBusy(false);
     }
   };
   const closePreview = () => {
@@ -416,7 +590,7 @@ export function V030RegressionResult({ result }: { result: RegressionResult }) {
           </p>
         </div>
         <p className="prototype-muted">
-          G05 仅整理与选择回归项，不写入正式用例或测试组
+          人工回归建议可加入指定版本用例表；自动化建议保留在列表中，待后续应用
         </p>
       </header>
 
@@ -553,7 +727,7 @@ export function V030RegressionResult({ result }: { result: RegressionResult }) {
             <button
               type="button"
               className="prototype-secondary"
-              disabled={!matched.length}
+              disabled={!selectableMatched.length}
               onClick={() => selectMatched(true)}
             >
               全选当前筛选结果
@@ -561,7 +735,7 @@ export function V030RegressionResult({ result }: { result: RegressionResult }) {
             <button
               type="button"
               className="prototype-secondary"
-              disabled={!matched.length}
+              disabled={!selectableMatched.length}
               onClick={invert}
             >
               反选当前筛选结果
@@ -577,6 +751,40 @@ export function V030RegressionResult({ result }: { result: RegressionResult }) {
           </div>
         </div>
 
+        <div className="v030-regression-apply-actions">
+          <div>
+            <strong>
+              可加入用例表的人工建议：{selectedManualRows.length} 条
+            </strong>
+            <p>
+              只应用已勾选的人工建议；自动化建议不在本次 T18 范围内。
+              {selectedAutomationCount > 0
+                ? ` 当前另有 ${selectedAutomationCount} 条自动化建议保留，未提交。`
+                : ""}
+              {selectedManualRows.some((item) => Boolean(failureFor(item)))
+                ? ` 当前选择中包含 ${selectedManualRows.filter((item) => Boolean(failureFor(item))).length} 条上次失败的建议，将按所选版本重试。`
+                : ""}
+            </p>
+          </div>
+          <button
+            type="button"
+            className="prototype-primary"
+            disabled={!selectedManualRows.length || applyBusy}
+            onClick={() => void openApplyDialog()}
+          >
+            加入用例表
+          </button>
+        </div>
+        {applyMessage && (
+          <p className="v030-regression-apply-message" role="status">
+            {applyMessage}
+          </p>
+        )}
+        {applyError && !applyDialogOpen && (
+          <p className="v030-regression-apply-error" role="alert">
+            {applyError}
+          </p>
+        )}
         <div
           className="v030-regression-table-scroll"
           role="region"
@@ -605,7 +813,7 @@ export function V030RegressionResult({ result }: { result: RegressionResult }) {
                     type="checkbox"
                     aria-label="全选当前筛选结果"
                     checked={allMatched}
-                    disabled={!matched.length}
+                    disabled={!selectableMatched.length}
                     onChange={(event) => selectMatched(event.target.checked)}
                   />
                 </th>
@@ -646,6 +854,10 @@ export function V030RegressionResult({ result }: { result: RegressionResult }) {
                             type="checkbox"
                             aria-label={"选择 " + rowName}
                             checked={isSelected}
+                            disabled={
+                              Boolean(applicationFor(item)) ||
+                              item.completionStatus !== "ready"
+                            }
                             onChange={(event) =>
                               toggle(item.key, event.target.checked)
                             }
@@ -660,6 +872,29 @@ export function V030RegressionResult({ result }: { result: RegressionResult }) {
                           >
                             {objectLabels[item.objectType]}
                           </span>
+                          {applicationFor(item) && (
+                            <small className="v030-regression-application-status">
+                              已加入 ·{" "}
+                              {applicationFor(item)?.target_product_version}
+                            </small>
+                          )}
+                          {applicationFor(item) && (
+                            <small className="v030-regression-application-source">
+                              来源用例：{applicationFor(item)?.case_number}（ID
+                              #{applicationFor(item)?.source_test_case_id}）
+                            </small>
+                          )}
+                          {failureFor(item) && (
+                            <small className="v030-regression-application-failed">
+                              加入失败 · {failureFor(item)?.failure_stage}
+                            </small>
+                          )}
+                          {!applicationFor(item) &&
+                            item.completionStatus !== "ready" && (
+                              <small className="v030-regression-application-pending">
+                                待补充
+                              </small>
+                            )}
                         </td>
                         <td>
                           {item.caseNumber && (
@@ -733,6 +968,43 @@ export function V030RegressionResult({ result }: { result: RegressionResult }) {
                                   执行方式：
                                   {executionLabels[item.caseType]}
                                 </span>
+                                {applicationFor(item) && (
+                                  <span>
+                                    应用状态：已加入 ·{" "}
+                                    {
+                                      applicationFor(item)
+                                        ?.target_product_version
+                                    }
+                                  </span>
+                                )}
+                                {applicationFor(item) && (
+                                  <span>
+                                    新建来源用例：
+                                    {applicationFor(item)?.case_number}（ID #
+                                    {applicationFor(item)?.source_test_case_id}
+                                    ）
+                                  </span>
+                                )}
+                                {failureFor(item) && (
+                                  <>
+                                    <span>
+                                      失败环节：
+                                      {failureFor(item)?.failure_stage}
+                                    </span>
+                                    <span>
+                                      是否创建正式记录：
+                                      {failureFor(item)?.source_record_created
+                                        ? "是"
+                                        : "否"}
+                                    </span>
+                                    <span>
+                                      失败原因：{failureFor(item)?.message}
+                                    </span>
+                                    <span>
+                                      下一步：{failureFor(item)?.next_step}
+                                    </span>
+                                  </>
+                                )}
                               </div>
                               <div className="v030-regression-detail-grid">
                                 {(
@@ -801,6 +1073,96 @@ export function V030RegressionResult({ result }: { result: RegressionResult }) {
         </div>
       </section>
 
+      {applyDialogOpen && (
+        <div className="v030-regression-apply-overlay">
+          <section
+            className="v030-regression-apply-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-label="加入人工回归用例"
+          >
+            <header>
+              <div>
+                <h4>加入用例表</h4>
+                <p>将已勾选的人工回归建议新增到指定产品版本</p>
+              </div>
+              <button
+                type="button"
+                className="prototype-secondary"
+                onClick={() => setApplyDialogOpen(false)}
+                disabled={applyBusy}
+              >
+                取消
+              </button>
+            </header>
+            <div className="v030-regression-apply-body">
+              <p>
+                本次将新增或重试 {selectedManualRows.length} 条人工回归用例。
+                不覆盖或关联目标版本中的旧用例。
+              </p>
+              {selectedAutomationCount > 0 && (
+                <p className="prototype-muted">
+                  另有 {selectedAutomationCount}{" "}
+                  条自动化建议未纳入本次操作，仍保留在回归建议中。
+                </p>
+              )}
+              <label>
+                目标产品版本
+                <select
+                  aria-label="目标产品版本"
+                  value={applyTargetVersionId}
+                  onChange={(event) =>
+                    setApplyTargetVersionId(event.target.value)
+                  }
+                  disabled={applyVersionsLoading || applyBusy}
+                >
+                  <option value="">请选择目标产品版本</option>
+                  {applyVersions.map((version) => (
+                    <option key={version.id} value={version.id}>
+                      {version.version}
+                      {version.name ? " · " + version.name : ""}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {applyVersionsLoading && (
+                <p role="status">正在加载项目产品版本…</p>
+              )}
+              {applyVersionsError && <p role="alert">{applyVersionsError}</p>}
+              {applyError && <p role="alert">{applyError}</p>}
+              {selectedManualRows.some((item) => Boolean(failureFor(item))) && (
+                <p className="v030-regression-apply-error">
+                  已失败记录会按单条事务重试；失败项不会显示为已加入。
+                </p>
+              )}
+            </div>
+            <footer>
+              <button
+                type="button"
+                className="prototype-secondary"
+                onClick={() => setApplyDialogOpen(false)}
+                disabled={applyBusy}
+              >
+                取消
+              </button>
+              <button
+                type="button"
+                className="prototype-primary"
+                disabled={
+                  !applyTargetVersionId ||
+                  !selectedManualRows.length ||
+                  applyVersionsLoading ||
+                  Boolean(applyVersionsError) ||
+                  applyBusy
+                }
+                onClick={() => void confirmApply()}
+              >
+                {applyBusy ? "正在加入…" : "确认加入"}
+              </button>
+            </footer>
+          </section>
+        </div>
+      )}
       {preview !== null && (
         <div
           className="v030-regression-preview-overlay"
