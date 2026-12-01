@@ -367,6 +367,27 @@ export type RegressionManualApplyResult = {
   target_product_version: string;
   results: RegressionManualApplyItemResult[];
 };
+
+export type RegressionTestGroupApplyResult = {
+  project_id: number;
+  main_report_id: number;
+  test_group_id: number;
+  test_group_name: string;
+  target_product_version_id: number;
+  target_product_version: string;
+  automation_action: "add" | "defer";
+  manual_results: Array<
+    RegressionManualApplyItemResult & {
+      test_group_status?: "added" | "already_in_group";
+    }
+  >;
+  automation_results: Array<
+    RegressionManualApplyItemResult & {
+      test_group_status?: "added" | "pending_validation";
+    }
+  >;
+  deferred_automation: RegressionManualApplyItem[];
+};
 export type RegressionCandidate = {
   id: number;
   title: string;
@@ -522,6 +543,25 @@ export function applyAutomationRegression(
 ) {
   return request<RegressionManualApplyResult>(
     `/api/fact-reports/${reportId}/intelligent-regression/apply-automation`,
+    {
+      method: "POST",
+      headers: jsonHeaders,
+      body: JSON.stringify(command),
+    },
+  );
+}
+
+export function applyRegressionToTestGroup(
+  reportId: number,
+  command: {
+    test_group_id: number;
+    manual_items: RegressionManualApplyItem[];
+    automation_items: RegressionManualApplyItem[];
+    automation_action: "add" | "defer";
+  },
+) {
+  return request<RegressionTestGroupApplyResult>(
+    `/api/fact-reports/${reportId}/intelligent-regression/apply-test-group`,
     {
       method: "POST",
       headers: jsonHeaders,

@@ -4,7 +4,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
-LATEST_SCHEMA_VERSION = 45
+LATEST_SCHEMA_VERSION = 46
 
 
 def migrate_database(connection: sqlite3.Connection) -> None:
@@ -1230,6 +1230,38 @@ def migrate_database(connection: sqlite3.Connection) -> None:
             """
         )
         current_version = 45
+
+    if current_version < 46:
+        # T20: persist the selected test-group target and the original user authorization.
+        # A failed technical validation keeps the automation asset and authorization; it is
+        # added to the group only after a later validation succeeds.
+        manual_columns = {
+            row[1] for row in connection.execute("PRAGMA table_info(regression_manual_applications)").fetchall()
+        }
+        if "target_test_group_id" not in manual_columns:
+            connection.execute(
+                "ALTER TABLE regression_manual_applications ADD COLUMN target_test_group_id "
+                "INTEGER REFERENCES test_groups(id) ON DELETE SET NULL"
+            )
+        automation_columns = {
+            row[1] for row in connection.execute("PRAGMA table_info(regression_automation_applications)").fetchall()
+        }
+        if "target_test_group_id" not in automation_columns:
+            connection.execute(
+                "ALTER TABLE regression_automation_applications ADD COLUMN target_test_group_id "
+                "INTEGER REFERENCES test_groups(id) ON DELETE SET NULL"
+            )
+        if "test_group_added_at" not in automation_columns:
+            connection.execute("ALTER TABLE regression_automation_applications ADD COLUMN test_group_added_at TEXT")
+        connection.executescript(
+            """
+            CREATE INDEX IF NOT EXISTS idx_regression_automation_group_authorization
+                ON regression_automation_applications(target_test_group_id, test_group_added_at);
+            INSERT OR IGNORE INTO schema_migrations (version) VALUES (46);
+            PRAGMA user_version = 46;
+            """
+        )
+        current_version = 46
 
 
 def get_data_dir() -> Path:

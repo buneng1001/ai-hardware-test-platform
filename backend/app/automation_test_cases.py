@@ -15,6 +15,7 @@ from app.automation_test_case_models import (
 )
 from app.case_services import AutomationCaseConversionResult, AutomationCaseConversionService
 from app.database import open_database
+from app.regression_test_group import add_pending_authorized_automation_to_group
 
 router = APIRouter(tags=["automation test cases"])
 
@@ -239,6 +240,8 @@ def validate_automation_test_cases(version_id: int) -> AutomationCaseValidationR
                 (validation_status, message, _now(), case.id),
             )
             record_automation_case_history(connection, _get_case(connection, version_id, case.id), "validated")
+        # T20: fulfil only previously recorded user authorizations, and only after validation passes.
+        add_pending_authorized_automation_to_group(connection, version_id)
         validated = _list_cases(connection, version_id)
     return AutomationCaseValidationResult(
         valid=all(case.validation_status == "passed" for case in validated), items=validated
