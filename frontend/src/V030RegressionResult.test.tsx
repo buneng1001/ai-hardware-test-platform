@@ -392,7 +392,7 @@ test("T17 identical current invocation preserves selection and a new invocation 
   expect(screen.getByText(/已选 0 条/)).toBeTruthy();
 });
 
-test("T18 requires an explicit target version and applies only selected manual suggestions", async () => {
+test("T18 manual suggestions use the unified apply action and require an explicit target version", async () => {
   const calls: Array<{ url: string; method: string; body: string }> = [];
   vi.stubGlobal(
     "fetch",
@@ -456,11 +456,11 @@ test("T18 requires an explicit target version and applies only selected manual s
 
   render(<V030RegressionResult result={result()} />);
   fireEvent.click(checkbox("录像启动"));
-  fireEvent.click(checkbox("录像完整性"));
+
   fireEvent.click(screen.getByRole("button", { name: "加入用例表" }));
 
   const dialog = await screen.findByRole("dialog", {
-    name: "加入人工回归用例",
+    name: "加入回归用例",
   });
   const softwareVersion = within(dialog).getByRole("textbox", {
     name: "软件版本（选填）",
@@ -493,8 +493,8 @@ test("T18 requires an explicit target version and applies only selected manual s
     items: [{ kind: "new", id: 1 }],
   });
   expect(checkbox("录像启动").disabled).toBe(true);
-  expect(checkbox("录像完整性").checked).toBe(true);
-  expect(screen.getByText(/另有 1 条自动化建议保留，未提交/)).toBeTruthy();
+  expect(checkbox("录像完整性").checked).toBe(false);
+  expect(screen.getByText(/可加入用例表的人工建议：0 条/)).toBeTruthy();
 });
 
 test("T18 failed application stays visible with failure details and remains retryable", async () => {
@@ -590,7 +590,7 @@ test("T18 failed application stays visible with failure details and remains retr
   fireEvent.click(checkbox("录像启动"));
   fireEvent.click(screen.getByRole("button", { name: "加入用例表" }));
   const dialog = await screen.findByRole("dialog", {
-    name: "加入人工回归用例",
+    name: "加入回归用例",
   });
   fireEvent.change(
     within(dialog).getByRole("combobox", { name: "目标产品版本" }),
@@ -608,7 +608,7 @@ test("T18 failed application stays visible with failure details and remains retr
 
   fireEvent.click(screen.getByRole("button", { name: "加入用例表" }));
   const retryDialog = await screen.findByRole("dialog", {
-    name: "加入人工回归用例",
+    name: "加入回归用例",
   });
   fireEvent.change(
     within(retryDialog).getByRole("combobox", { name: "目标产品版本" }),
@@ -636,4 +636,334 @@ test("T18 already-applied recommendations remain visible but cannot be selected 
   expect(screen.getByText("已加入 · EVT2")).toBeTruthy();
   expect(screen.getByText(/可加入用例表的人工建议：0 条/)).toBeTruthy();
   expect(screen.getByText(/来源用例：REG-000901（ID #901）/)).toBeTruthy();
+});
+
+test("T19 unified add-to-case-table action routes mixed selected suggestions by execution type", async () => {
+  const calls: Array<{ url: string; method: string; body: string }> = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      calls.push({
+        url,
+        method: init?.method ?? "GET",
+        body: typeof init?.body === "string" ? init.body : "",
+      });
+      if (url === "/api/projects/1")
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              product_versions: [
+                {
+                  id: 8,
+                  project_id: 1,
+                  version: "EVT2",
+                  name: "工程验证版",
+                  description: "",
+                  ai_context: "",
+                  created_at: "",
+                  updated_at: "",
+                },
+              ],
+            }),
+          ),
+        );
+      if (url === "/api/fact-reports/20/intelligent-regression/apply-manual")
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              project_id: 1,
+              main_report_id: 20,
+              target_product_version_id: 8,
+              target_product_version: "EVT2",
+              results: [
+                {
+                  kind: "new",
+                  id: 1,
+                  status: "applied",
+                  target_product_version_id: 8,
+                  target_product_version: "EVT2",
+                  source_test_case_id: 900,
+                  case_number: "REG-000900",
+                  applied_at: "2026-12-01T09:00:00Z",
+                  source_record_created: true,
+                  next_step: "",
+                  message: "已新增人工回归用例",
+                },
+              ],
+            }),
+          ),
+        );
+      if (
+        url === "/api/fact-reports/20/intelligent-regression/apply-automation"
+      )
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              project_id: 1,
+              main_report_id: 20,
+              target_product_version_id: 8,
+              target_product_version: "EVT2",
+              results: [
+                {
+                  kind: "new",
+                  id: 2,
+                  status: "applied",
+                  target_product_version_id: 8,
+                  target_product_version: "EVT2",
+                  source_test_case_id: 901,
+                  case_number: "REG-000901",
+                  automation_test_case_id: 501,
+                  automation_case_number: "AUTO-000501",
+                  validation_status: "passed",
+                  validation_message: "",
+                  manual_review_status: "confirmed",
+                  manual_reviewed_at: "2026-12-01T09:00:00Z",
+                  manual_review_source: "intelligent_regression_apply",
+                  automation_record_created: true,
+                  applied_at: "2026-12-01T09:00:00Z",
+                  source_record_created: true,
+                  next_step: "",
+                  message: "已新增自动化回归用例",
+                },
+              ],
+            }),
+          ),
+        );
+      return Promise.resolve(new Response("{}", { status: 404 }));
+    }),
+  );
+
+  render(<V030RegressionResult result={result()} />);
+  fireEvent.click(checkbox("录像启动"));
+  fireEvent.click(checkbox("录像完整性"));
+  fireEvent.click(screen.getByRole("button", { name: "加入用例表" }));
+
+  const dialog = await screen.findByRole("dialog", { name: "加入回归用例" });
+  expect(within(dialog).getByText(/1 条人工建议/)).toBeTruthy();
+  expect(within(dialog).getByText(/1 条自动化建议/)).toBeTruthy();
+  fireEvent.change(
+    within(dialog).getByRole("combobox", { name: "目标产品版本" }),
+    { target: { value: "8" } },
+  );
+  fireEvent.click(within(dialog).getByRole("button", { name: "确认加入" }));
+
+  await waitFor(() => {
+    expect(checkbox("录像启动").disabled).toBe(true);
+    expect(checkbox("录像完整性").disabled).toBe(true);
+  });
+  const manualCall = calls.find((call) => call.url.endsWith("/apply-manual"));
+  const automationCall = calls.find((call) =>
+    call.url.endsWith("/apply-automation"),
+  );
+  expect(manualCall?.method).toBe("POST");
+  expect(automationCall?.method).toBe("POST");
+  expect(JSON.parse(manualCall?.body ?? "{}").items).toEqual([
+    { kind: "new", id: 1 },
+  ]);
+  expect(JSON.parse(automationCall?.body ?? "{}").items).toEqual([
+    { kind: "new", id: 2 },
+  ]);
+  expect(screen.getByText(/本次新增 2 条/)).toBeTruthy();
+  expect(screen.getByText(/技术校验：通过/)).toBeTruthy();
+});
+
+test("T19 applies only selected automation recommendations and displays human review separately from validation", async () => {
+  const calls: Array<{ url: string; method: string; body: string }> = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      calls.push({
+        url,
+        method: init?.method ?? "GET",
+        body: typeof init?.body === "string" ? init.body : "",
+      });
+      if (url === "/api/projects/1")
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              product_versions: [
+                {
+                  id: 8,
+                  project_id: 1,
+                  version: "EVT2",
+                  name: "工程验证版",
+                  description: "",
+                  ai_context: "",
+                  created_at: "",
+                  updated_at: "",
+                },
+              ],
+            }),
+          ),
+        );
+      if (
+        url === "/api/fact-reports/20/intelligent-regression/apply-automation"
+      )
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              project_id: 1,
+              main_report_id: 20,
+              target_product_version_id: 8,
+              target_product_version: "EVT2",
+              results: [
+                {
+                  kind: "new",
+                  id: 2,
+                  status: "applied",
+                  target_product_version_id: 8,
+                  target_product_version: "EVT2",
+                  source_test_case_id: 901,
+                  case_number: "REG-000901",
+                  automation_test_case_id: 501,
+                  automation_case_number: "AUTO-000501",
+                  validation_status: "failed",
+                  validation_message: "缺少可断言的预期信号",
+                  manual_review_status: "confirmed",
+                  manual_reviewed_at: "2026-12-01T09:00:00Z",
+                  manual_review_source: "intelligent_regression_apply",
+                  automation_record_created: true,
+                  applied_at: "2026-12-01T09:00:00Z",
+                  source_record_created: true,
+                  next_step: "",
+                  message: "已保存自动化资产，但技术校验未通过",
+                },
+              ],
+            }),
+          ),
+        );
+      return Promise.resolve(
+        new Response(JSON.stringify({ detail: "unexpected request" }), {
+          status: 404,
+        }),
+      );
+    }),
+  );
+
+  render(<V030RegressionResult result={result()} />);
+  fireEvent.click(checkbox("录像完整性"));
+  fireEvent.click(screen.getByRole("button", { name: "加入用例表" }));
+
+  const dialog = await screen.findByRole("dialog", {
+    name: "加入回归用例",
+  });
+  expect(within(dialog).getByText(/0 条人工建议/)).toBeTruthy();
+  expect(within(dialog).getByText(/1 条自动化建议/)).toBeTruthy();
+  const targetVersion = within(dialog).getByRole("combobox", {
+    name: "目标产品版本",
+  }) as HTMLSelectElement;
+  fireEvent.change(targetVersion, { target: { value: "8" } });
+  fireEvent.click(within(dialog).getByRole("button", { name: "确认加入" }));
+
+  await waitFor(() =>
+    expect(
+      screen.getByText(/技术校验：失败 · 缺少可断言的预期信号/),
+    ).toBeTruthy(),
+  );
+  expect(screen.getByText(/人工确认：已确认/)).toBeTruthy();
+  expect(screen.getByText(/来源：智能回归建议应用/)).toBeTruthy();
+  expect(screen.getByText(/自动化用例：AUTO-000501（ID #501）/)).toBeTruthy();
+  expect(screen.getByText(/技术校验失败 1 条/)).toBeTruthy();
+  expect(checkbox("录像完整性").disabled).toBe(true);
+  expect(checkbox("录像启动").disabled).toBe(false);
+
+  const applyCall = calls.find(
+    (item) =>
+      item.url ===
+      "/api/fact-reports/20/intelligent-regression/apply-automation",
+  );
+  expect(applyCall?.method).toBe("POST");
+  expect(JSON.parse(applyCall?.body ?? "{}")).toEqual({
+    target_product_version_id: 8,
+    software_version: "",
+    items: [{ kind: "new", id: 2 }],
+  });
+});
+
+test("T19 failed automation application remains selected and retryable", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn((input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === "/api/projects/1")
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              product_versions: [
+                {
+                  id: 8,
+                  project_id: 1,
+                  version: "EVT2",
+                  name: "工程验证版",
+                  description: "",
+                  ai_context: "",
+                  created_at: "",
+                  updated_at: "",
+                },
+              ],
+            }),
+          ),
+        );
+      if (
+        url === "/api/fact-reports/20/intelligent-regression/apply-automation"
+      )
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              project_id: 1,
+              main_report_id: 20,
+              target_product_version_id: 8,
+              target_product_version: "EVT2",
+              results: [
+                {
+                  kind: "new",
+                  id: 2,
+                  status: "failed",
+                  target_product_version_id: 8,
+                  target_product_version: "EVT2",
+                  source_test_case_id: null,
+                  case_number: null,
+                  automation_test_case_id: null,
+                  automation_case_number: null,
+                  validation_status: null,
+                  validation_message: "",
+                  manual_review_status: null,
+                  manual_reviewed_at: null,
+                  manual_review_source: "",
+                  automation_record_created: false,
+                  applied_at: null,
+                  failed_at: "2026-12-01T09:00:00Z",
+                  failure_stage: "建议来源映射写入",
+                  source_record_created: false,
+                  next_step: "检查数据库后重新选择本条建议并重试。",
+                  message: "来源与自动化资产已回滚，未创建孤立记录。",
+                },
+              ],
+            }),
+          ),
+        );
+      return Promise.resolve(new Response("{}", { status: 404 }));
+    }),
+  );
+
+  render(<V030RegressionResult result={result()} />);
+  fireEvent.click(checkbox("录像完整性"));
+  fireEvent.click(screen.getByRole("button", { name: "加入用例表" }));
+  const dialog = await screen.findByRole("dialog", {
+    name: "加入回归用例",
+  });
+  fireEvent.change(
+    within(dialog).getByRole("combobox", { name: "目标产品版本" }),
+    { target: { value: "8" } },
+  );
+  fireEvent.click(within(dialog).getByRole("button", { name: "确认加入" }));
+
+  expect(await screen.findByText("加入失败 · 建议来源映射写入")).toBeTruthy();
+  expect(checkbox("录像完整性").checked).toBe(true);
+  expect(checkbox("录像完整性").disabled).toBe(false);
+  fireEvent.click(screen.getByRole("button", { name: /录像完整性/ }));
+  expect(screen.getByText(/检查数据库后重新选择本条建议并重试/)).toBeTruthy();
+  expect(screen.getByText(/是否创建自动化资产：否/)).toBeTruthy();
 });

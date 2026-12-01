@@ -13,6 +13,9 @@ export type AutomationTestCase = {
   conversion_status: "candidate" | "failed" | "manual";
   confidence: "low";
   review_note: string;
+  manual_review_status: "pending" | "confirmed";
+  manual_reviewed_at: string | null;
+  manual_review_source: string;
   validation_status: "unvalidated" | "passed" | "failed";
   validation_message: string;
   feedback_input: string;

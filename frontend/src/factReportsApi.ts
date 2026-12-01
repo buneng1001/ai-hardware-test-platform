@@ -313,6 +313,13 @@ export type RegressionApplicationSummary = {
   source_test_case_id: number;
   case_number: string;
   applied_at: string;
+  automation_test_case_id?: number | null;
+  automation_case_number?: string | null;
+  validation_status?: "unvalidated" | "passed" | "failed" | null;
+  validation_message?: string;
+  manual_review_status?: "pending" | "confirmed" | null;
+  manual_reviewed_at?: string | null;
+  manual_review_source?: string;
 };
 export type RegressionApplicationFailure = {
   kind: "existing" | "new";
@@ -322,6 +329,7 @@ export type RegressionApplicationFailure = {
   failure_stage: string;
   message: string;
   source_record_created: boolean;
+  automation_record_created?: boolean;
   next_step: string;
   failed_at: string;
 };
@@ -338,6 +346,14 @@ export type RegressionManualApplyItemResult = {
   source_test_case_id: number | null;
   case_number: string | null;
   applied_at: string | null;
+  automation_test_case_id?: number | null;
+  automation_case_number?: string | null;
+  validation_status?: "unvalidated" | "passed" | "failed" | null;
+  validation_message?: string;
+  manual_review_status?: "pending" | "confirmed" | null;
+  manual_reviewed_at?: string | null;
+  manual_review_source?: string;
+  automation_record_created?: boolean;
   message: string;
   failure_stage?: string | null;
   source_record_created: boolean;
@@ -488,6 +504,24 @@ export function applyManualRegression(
 ) {
   return request<RegressionManualApplyResult>(
     `/api/fact-reports/${reportId}/intelligent-regression/apply-manual`,
+    {
+      method: "POST",
+      headers: jsonHeaders,
+      body: JSON.stringify(command),
+    },
+  );
+}
+
+export function applyAutomationRegression(
+  reportId: number,
+  command: {
+    target_product_version_id: number;
+    items: RegressionManualApplyItem[];
+    software_version?: string;
+  },
+) {
+  return request<RegressionManualApplyResult>(
+    `/api/fact-reports/${reportId}/intelligent-regression/apply-automation`,
     {
       method: "POST",
       headers: jsonHeaders,

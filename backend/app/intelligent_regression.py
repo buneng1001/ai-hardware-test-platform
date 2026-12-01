@@ -21,6 +21,9 @@ from app.ai_invocation import (
     get_active_invocation,
     request_invocation_cancel,
 )
+from app.automation_case_history import record_automation_case_history
+from app.automation_case_validation import validation_message
+from app.automation_test_case_models import AutomationTestCase
 from app.database import open_database
 from app.fact_report_models import RegressionAuxiliarySelection
 from app.fact_reports import _historical_candidates, _valid_report_snapshot
@@ -145,6 +148,13 @@ class RegressionApplicationSummary(BaseModel):
     source_test_case_id: int
     case_number: str
     applied_at: str
+    automation_test_case_id: int | None = None
+    automation_case_number: str | None = None
+    validation_status: Literal["unvalidated", "passed", "failed"] | None = None
+    validation_message: str = ""
+    manual_review_status: Literal["pending", "confirmed"] | None = None
+    manual_reviewed_at: str | None = None
+    manual_review_source: str = ""
 
 
 class RegressionApplicationFailure(BaseModel):
@@ -156,6 +166,7 @@ class RegressionApplicationFailure(BaseModel):
     message: str
     source_record_created: bool
     next_step: str
+    automation_record_created: bool | None = None
     failed_at: str
 
 
@@ -165,6 +176,19 @@ class RegressionManualApplyItem(StrictModel):
 
 
 class RegressionManualApplyCommand(StrictModel):
+    target_product_version_id: int = Field(gt=0)
+    software_version: str | None = Field(default=None, max_length=120)
+    items: list[RegressionManualApplyItem] = Field(min_length=1, max_length=100)
+
+    @model_validator(mode="after")
+    def require_unique_items(self):
+        keys = [(item.kind, item.id) for item in self.items]
+        if len(keys) != len(set(keys)):
+            raise ValueError("同一条回归建议不能在一次请求中重复提交")
+        return self
+
+
+class RegressionAutomationApplyCommand(StrictModel):
     target_product_version_id: int = Field(gt=0)
     software_version: str | None = Field(default=None, max_length=120)
     items: list[RegressionManualApplyItem] = Field(min_length=1, max_length=100)
@@ -2227,6 +2251,50 @@ def _attach_manual_applications(connection: sqlite3.Connection, result: Regressi
     ]
 
 
+def _attach_automation_applications(connection: sqlite3.Connection, result: RegressionResult) -> None:
+    rows = connection.execute(
+        """
+        SELECT application.recommendation_kind, application.recommendation_id,
+               application.target_product_version_id, version.version AS target_product_version,
+               application.source_test_case_id, source.case_number, application.applied_at,
+               automation.id AS automation_test_case_id, automation.case_number AS automation_case_number,
+               automation.validation_status, automation.validation_message,
+               automation.manual_review_status, automation.manual_reviewed_at, automation.manual_review_source
+        FROM regression_automation_applications application
+        JOIN product_versions version ON version.id = application.target_product_version_id
+        JOIN source_test_cases source ON source.id = application.source_test_case_id
+        JOIN automation_test_cases automation ON automation.id = application.automation_test_case_id
+        WHERE application.invocation_id = ?
+        """,
+        (result.invocation_id,),
+    ).fetchall()
+    applications = {
+        (row["recommendation_kind"], row["recommendation_id"]): RegressionApplicationSummary(
+            target_product_version_id=row["target_product_version_id"],
+            target_product_version=row["target_product_version"],
+            source_test_case_id=row["source_test_case_id"],
+            case_number=row["case_number"],
+            applied_at=row["applied_at"],
+            automation_test_case_id=row["automation_test_case_id"],
+            automation_case_number=row["automation_case_number"],
+            validation_status=row["validation_status"],
+            validation_message=row["validation_message"],
+            manual_review_status=row["manual_review_status"],
+            manual_reviewed_at=row["manual_reviewed_at"],
+            manual_review_source=row["manual_review_source"],
+        )
+        for row in rows
+    }
+    result.existing_case_recommendations = [
+        item.model_copy(update={"application": applications.get(("existing", item.id)) or item.application})
+        for item in result.existing_case_recommendations
+    ]
+    result.candidates = [
+        item.model_copy(update={"application": applications.get(("new", item.id)) or item.application})
+        for item in result.candidates
+    ]
+
+
 def _read_current(connection, project_id: int) -> dict:
     row = _current_row(connection, project_id)
     if row is None:
@@ -2234,6 +2302,7 @@ def _read_current(connection, project_id: int) -> dict:
 
     result = RegressionResult.model_validate_json(row["payload"])
     _attach_manual_applications(connection, result)
+    _attach_automation_applications(connection, result)
     try:
         inputs, _ = load_inputs(connection, result.main_report_id, result.auxiliary_report_ids)
         # Refresh only the presentation summary when the frozen source inputs still match.
@@ -2310,6 +2379,44 @@ def _manual_application_target(
         raise HTTPException(
             422,
             f"所选人工建议缺少正式用例必填内容（{', '.join(missing)}），未执行任何写入",
+        )
+    return recommendation, values
+
+
+def _automation_application_target(
+    result: RegressionResult, item: RegressionManualApplyItem
+) -> tuple[RegressionCandidate | RegressionExistingCase, dict[str, str]]:
+    if item.kind == "existing":
+        recommendation = next(
+            (value for value in result.existing_case_recommendations if value.id == item.id),
+            None,
+        )
+    else:
+        recommendation = next((value for value in result.candidates if value.id == item.id), None)
+    if recommendation is None:
+        raise HTTPException(422, f"所选回归建议不存在：{item.kind} #{item.id}")
+    if recommendation.case_type != "automation":
+        raise HTTPException(422, f"所选建议不是自动化用例，不能通过 T19 写入：{item.kind} #{item.id}")
+    if item.kind == "new" and recommendation.completion_status != "ready":
+        raise HTTPException(409, f"所选自动化建议尚未达到可执行状态：{recommendation.title}")
+
+    values = {
+        "title": recommendation.title,
+        "priority": {"high": "高", "medium": "中", "low": "低"}[recommendation.priority],
+        "preconditions": getattr(recommendation, "preconditions", "") or "",
+        "input": getattr(recommendation, "input", "") or "",
+        "steps": getattr(recommendation, "steps", "") or "",
+        "expected_result": getattr(recommendation, "expected_result", "") or "",
+        "test_type": "回归测试",
+        "module": recommendation.module,
+        "test_item": getattr(recommendation, "test_item", "") or recommendation.title,
+    }
+    required = ("title", "module", "test_item", "preconditions", "input", "steps", "expected_result")
+    missing = [field for field in required if not values[field].strip()]
+    if missing:
+        raise HTTPException(
+            422,
+            f"所选自动化建议缺少正式来源用例必填内容（{', '.join(missing)}），未执行任何写入",
         )
     return recommendation, values
 
@@ -2602,6 +2709,386 @@ def _apply_one_manual_recommendation(
         }
 
 
+def _apply_one_automation_recommendation(
+    *,
+    project_id: int,
+    invocation_id: str,
+    main_report_id: int,
+    target_version_id: int,
+    target_version: str,
+    item: RegressionManualApplyItem,
+    recommendation: RegressionCandidate | RegressionExistingCase,
+    values: dict[str, str],
+) -> dict:
+    timestamp = datetime.now(UTC).isoformat()
+    stage = "数据库事务"
+    try:
+        with open_database() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            current = _current_row(connection, project_id)
+            if current is None or current["invocation_id"] != invocation_id:
+                return {
+                    "kind": item.kind,
+                    "id": item.id,
+                    "status": "failed",
+                    "target_product_version_id": target_version_id,
+                    "target_product_version": target_version,
+                    "source_test_case_id": None,
+                    "case_number": None,
+                    "automation_test_case_id": None,
+                    "automation_case_number": None,
+                    "validation_status": None,
+                    "validation_message": "",
+                    "manual_review_status": None,
+                    "manual_reviewed_at": None,
+                    "manual_review_source": "",
+                    "applied_at": None,
+                    "failed_at": timestamp,
+                    "failure_stage": "应用前校验",
+                    "source_record_created": False,
+                    "automation_record_created": False,
+                    "next_step": "当前建议已更新，请刷新页面后重新选择最新建议。",
+                    "message": "当前回归建议已更新，本条未写入",
+                }
+
+            target = connection.execute(
+                "SELECT id, project_id, version FROM product_versions WHERE id = ?",
+                (target_version_id,),
+            ).fetchone()
+            if target is None or target["project_id"] != project_id:
+                return {
+                    "kind": item.kind,
+                    "id": item.id,
+                    "status": "failed",
+                    "target_product_version_id": target_version_id,
+                    "target_product_version": target_version,
+                    "source_test_case_id": None,
+                    "case_number": None,
+                    "automation_test_case_id": None,
+                    "automation_case_number": None,
+                    "validation_status": None,
+                    "validation_message": "",
+                    "manual_review_status": None,
+                    "manual_reviewed_at": None,
+                    "manual_review_source": "",
+                    "applied_at": None,
+                    "failed_at": timestamp,
+                    "failure_stage": "应用前校验",
+                    "source_record_created": False,
+                    "automation_record_created": False,
+                    "next_step": "目标产品版本已不存在或归属发生变化，请刷新项目版本后重新选择。",
+                    "message": "目标产品版本已不存在或不属于当前项目，本条未写入",
+                }
+
+            previous = connection.execute(
+                """
+                SELECT application.target_product_version_id,
+                       version.version AS target_product_version,
+                       application.source_test_case_id, source.case_number,
+                       application.automation_test_case_id, automation.case_number AS automation_case_number,
+                       automation.validation_status, automation.validation_message,
+                       automation.manual_review_status, automation.manual_reviewed_at,
+                       automation.manual_review_source, application.applied_at
+                FROM regression_automation_applications application
+                JOIN product_versions version ON version.id = application.target_product_version_id
+                JOIN source_test_cases source ON source.id = application.source_test_case_id
+                JOIN automation_test_cases automation ON automation.id = application.automation_test_case_id
+                WHERE application.project_id = ? AND application.invocation_id = ?
+                  AND application.recommendation_kind = ? AND application.recommendation_id = ?
+                """,
+                (project_id, invocation_id, item.kind, item.id),
+            ).fetchone()
+            if previous is not None:
+                return {
+                    "kind": item.kind,
+                    "id": item.id,
+                    "status": "already_applied",
+                    "target_product_version_id": previous["target_product_version_id"],
+                    "target_product_version": previous["target_product_version"],
+                    "source_test_case_id": previous["source_test_case_id"],
+                    "case_number": previous["case_number"],
+                    "automation_test_case_id": previous["automation_test_case_id"],
+                    "automation_case_number": previous["automation_case_number"],
+                    "validation_status": previous["validation_status"],
+                    "validation_message": previous["validation_message"],
+                    "manual_review_status": previous["manual_review_status"],
+                    "manual_reviewed_at": previous["manual_reviewed_at"],
+                    "manual_review_source": previous["manual_review_source"],
+                    "applied_at": previous["applied_at"],
+                    "failed_at": None,
+                    "failure_stage": None,
+                    "source_record_created": True,
+                    "automation_record_created": True,
+                    "next_step": "",
+                    "message": f"此前已加入版本 {previous['target_product_version']} 的自动化用例表，未重复创建",
+                }
+
+            savepoint = "regression_automation_apply"
+            connection.execute(f"SAVEPOINT {savepoint}")
+            try:
+                stage = "来源用例创建"
+                source_case_columns = (
+                    "product_version_id",
+                    "import_record_id",
+                    "case_number",
+                    "title",
+                    "priority",
+                    "preconditions",
+                    "input",
+                    "steps",
+                    "expected_result",
+                    "test_type",
+                    "module",
+                    "test_item",
+                    "test_result",
+                    "test_record",
+                    "pre_test_notes",
+                    "planned_execution_time",
+                    "attachment",
+                    "software_version",
+                    "source_import_deleted",
+                    "created_at",
+                )
+                source_case_values = (
+                    target_version_id,
+                    None,
+                    "REG-PENDING",
+                    values["title"],
+                    values["priority"],
+                    values["preconditions"],
+                    values["input"],
+                    values["steps"],
+                    values["expected_result"],
+                    "回归测试",
+                    values["module"],
+                    values["test_item"],
+                    "",
+                    "",
+                    "",
+                    "",
+                    "",
+                    values["software_version"],
+                    0,
+                    timestamp,
+                )
+                cursor = connection.execute(
+                    f"INSERT INTO source_test_cases ({', '.join(source_case_columns)}) "
+                    f"VALUES ({', '.join('?' for _ in source_case_columns)})",
+                    source_case_values,
+                )
+                source_case_id = cursor.lastrowid
+                if source_case_id is None:
+                    raise sqlite3.DatabaseError("来源用例 ID 未生成")
+
+                stage = "来源用例编号生成"
+                source_case_number = _generated_regression_case_number(connection, target_version_id, source_case_id)
+                connection.execute(
+                    "UPDATE source_test_cases SET case_number = ? WHERE id = ?",
+                    (source_case_number, source_case_id),
+                )
+
+                stage = "自动化用例资产创建"
+                cursor = connection.execute(
+                    """
+                    INSERT INTO automation_test_cases
+                        (product_version_id, source_test_case_id, conversion_status, confidence, review_note,
+                         title, input, steps, expected_result, manual_review_status, manual_reviewed_at,
+                         manual_review_source, created_at, updated_at)
+                    VALUES (?, ?, 'candidate', 'low', ?, ?, ?, ?, ?, 'confirmed', ?, ?, ?, ?)
+                    """,
+                    (
+                        target_version_id,
+                        source_case_id,
+                        "智能回归自动化建议已由用户明确确认应用。",
+                        values["title"],
+                        values["input"],
+                        values["steps"],
+                        values["expected_result"],
+                        timestamp,
+                        "intelligent_regression_apply",
+                        timestamp,
+                        timestamp,
+                    ),
+                )
+                automation_case_id = cursor.lastrowid
+                if automation_case_id is None:
+                    raise sqlite3.DatabaseError("自动化用例 ID 未生成")
+                automation_case_number = f"AUTO-{automation_case_id:06d}"
+                connection.execute(
+                    "UPDATE automation_test_cases SET case_number = ? WHERE id = ?",
+                    (automation_case_number, automation_case_id),
+                )
+
+                stage = "自动化用例确定性校验"
+                row = connection.execute(
+                    """
+                    SELECT automation.*, source.case_number AS source_case_number
+                    FROM automation_test_cases automation
+                    JOIN source_test_cases source ON source.id = automation.source_test_case_id
+                        AND source.product_version_id = automation.product_version_id
+                    WHERE automation.product_version_id = ? AND automation.id = ?
+                    """,
+                    (target_version_id, automation_case_id),
+                ).fetchone()
+                if row is None:
+                    raise sqlite3.DatabaseError("新建自动化用例无法读取")
+                created_case = AutomationTestCase(**dict(row))
+                record_automation_case_history(connection, created_case, "created")
+                validation_error = validation_message(created_case)
+                validation_status = "failed" if validation_error else "passed"
+                connection.execute(
+                    """
+                    UPDATE automation_test_cases
+                    SET validation_status = ?, validation_message = ?, updated_at = ?
+                    WHERE id = ?
+                    """,
+                    (validation_status, validation_error, timestamp, automation_case_id),
+                )
+                validated_row = connection.execute(
+                    """
+                    SELECT automation.*, source.case_number AS source_case_number
+                    FROM automation_test_cases automation
+                    JOIN source_test_cases source ON source.id = automation.source_test_case_id
+                        AND source.product_version_id = automation.product_version_id
+                    WHERE automation.product_version_id = ? AND automation.id = ?
+                    """,
+                    (target_version_id, automation_case_id),
+                ).fetchone()
+                if validated_row is None:
+                    raise sqlite3.DatabaseError("自动化用例校验结果无法读取")
+                validated_case = AutomationTestCase(**dict(validated_row))
+                record_automation_case_history(connection, validated_case, "validated")
+
+                stage = "建议来源映射写入"
+                connection.execute(
+                    """
+                    INSERT INTO regression_automation_applications
+                        (project_id, invocation_id, main_report_id, recommendation_kind,
+                         recommendation_id, target_product_version_id, source_test_case_id,
+                         automation_test_case_id, source_case_number, automation_case_number,
+                         recommendation_snapshot, applied_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        project_id,
+                        invocation_id,
+                        main_report_id,
+                        item.kind,
+                        item.id,
+                        target_version_id,
+                        source_case_id,
+                        automation_case_id,
+                        source_case_number,
+                        automation_case_number,
+                        json.dumps(recommendation.model_dump(mode="json"), ensure_ascii=False),
+                        timestamp,
+                    ),
+                )
+
+                stage = "项目更新时间写入"
+                connection.execute(
+                    "UPDATE projects SET updated_at = ? WHERE id = ?",
+                    (timestamp, project_id),
+                )
+
+                stage = "失败状态清理"
+                _update_manual_application_failure(connection, current, item, None)
+                connection.execute(f"RELEASE SAVEPOINT {savepoint}")
+            except sqlite3.Error as error:
+                connection.execute(f"ROLLBACK TO SAVEPOINT {savepoint}")
+                connection.execute(f"RELEASE SAVEPOINT {savepoint}")
+                detail = str(error).strip() or "数据库操作异常"
+                failure = RegressionApplicationFailure(
+                    kind=item.kind,
+                    id=item.id,
+                    target_product_version_id=target_version_id,
+                    target_product_version=target_version,
+                    failure_stage=stage,
+                    message=f"{stage}失败：{detail}。本条来源用例及自动化资产已回滚，未创建孤立记录。",
+                    source_record_created=False,
+                    next_step="检查数据库或连接问题后，重新选择本条建议并重试。",
+                    automation_record_created=False,
+                    failed_at=timestamp,
+                )
+                _update_manual_application_failure(connection, current, item, failure.model_dump(mode="json"))
+                return {
+                    "kind": item.kind,
+                    "id": item.id,
+                    "status": "failed",
+                    "target_product_version_id": target_version_id,
+                    "target_product_version": target_version,
+                    "source_test_case_id": None,
+                    "case_number": None,
+                    "automation_test_case_id": None,
+                    "automation_case_number": None,
+                    "validation_status": None,
+                    "validation_message": "",
+                    "manual_review_status": None,
+                    "manual_reviewed_at": None,
+                    "manual_review_source": "",
+                    "applied_at": None,
+                    "failed_at": timestamp,
+                    "failure_stage": failure.failure_stage,
+                    "source_record_created": False,
+                    "automation_record_created": False,
+                    "next_step": failure.next_step,
+                    "message": failure.message,
+                }
+
+            return {
+                "kind": item.kind,
+                "id": item.id,
+                "status": "applied",
+                "target_product_version_id": target_version_id,
+                "target_product_version": target["version"],
+                "source_test_case_id": source_case_id,
+                "case_number": source_case_number,
+                "automation_test_case_id": automation_case_id,
+                "automation_case_number": automation_case_number,
+                "validation_status": validation_status,
+                "validation_message": validation_error,
+                "manual_review_status": "confirmed",
+                "manual_reviewed_at": timestamp,
+                "manual_review_source": "intelligent_regression_apply",
+                "applied_at": timestamp,
+                "failed_at": None,
+                "failure_stage": None,
+                "source_record_created": True,
+                "automation_record_created": True,
+                "next_step": "",
+                "message": (
+                    f"已新增自动化用例 {automation_case_number}，技术校验通过"
+                    if validation_status == "passed"
+                    else f"已保存自动化用例 {automation_case_number}，技术校验未通过：{validation_error}"
+                ),
+            }
+    except sqlite3.Error as error:
+        detail = str(error).strip() or "数据库事务异常"
+        return {
+            "kind": item.kind,
+            "id": item.id,
+            "status": "failed",
+            "target_product_version_id": target_version_id,
+            "target_product_version": target_version,
+            "source_test_case_id": None,
+            "case_number": None,
+            "automation_test_case_id": None,
+            "automation_case_number": None,
+            "validation_status": None,
+            "validation_message": "",
+            "manual_review_status": None,
+            "manual_reviewed_at": None,
+            "manual_review_source": "",
+            "applied_at": None,
+            "failed_at": timestamp,
+            "failure_stage": "数据库事务",
+            "source_record_created": False,
+            "automation_record_created": False,
+            "next_step": "检查数据库连接与事务状态后，重新选择本条建议并重试。",
+            "message": f"数据库事务失败：{detail}；未创建来源用例或自动化资产。",
+        }
+
+
 @router.post(REPORT_ROUTE + "/apply-manual")
 def apply_manual_regression_to_source_cases(report_id: int, command: RegressionManualApplyCommand) -> dict:
     with open_database() as connection:
@@ -2638,6 +3125,62 @@ def apply_manual_regression_to_source_cases(report_id: int, command: RegressionM
 
     results = [
         _apply_one_manual_recommendation(
+            project_id=project_id,
+            invocation_id=invocation_id,
+            main_report_id=main_report_id,
+            target_version_id=command.target_product_version_id,
+            target_version=target_version,
+            item=item,
+            recommendation=recommendation,
+            values=values,
+        )
+        for item, recommendation, values in prepared
+    ]
+    return {
+        "project_id": project_id,
+        "main_report_id": report_id,
+        "target_product_version_id": command.target_product_version_id,
+        "target_product_version": target_version,
+        "results": results,
+    }
+
+
+@router.post(REPORT_ROUTE + "/apply-automation")
+def apply_automation_regression_to_automation_cases(report_id: int, command: RegressionAutomationApplyCommand) -> dict:
+    with open_database() as connection:
+        project_id = _report_project(connection, report_id)
+        current = _current_row(connection, project_id)
+        if current is None:
+            raise HTTPException(409, "当前项目没有可应用的智能回归建议")
+        result = RegressionResult.model_validate_json(current["payload"])
+        if result.generation_status != "complete_ai" or result.schema_version != 3:
+            raise HTTPException(409, "当前智能回归结果不完整，不能应用")
+        if result.main_report_id != report_id:
+            raise HTTPException(409, "当前智能回归建议已由其他报告替换，请刷新后重试")
+
+        target = connection.execute(
+            "SELECT id, project_id, version FROM product_versions WHERE id = ?",
+            (command.target_product_version_id,),
+        ).fetchone()
+        if target is None:
+            raise HTTPException(404, "目标产品版本不存在")
+        if target["project_id"] != project_id:
+            raise HTTPException(422, "目标产品版本必须属于当前智能回归建议所在项目")
+
+        target_version = target["version"]
+        software_version = (command.software_version or "").strip() or target_version
+        prepared: list[
+            tuple[RegressionManualApplyItem, RegressionCandidate | RegressionExistingCase, dict[str, str]]
+        ] = []
+        for item in command.items:
+            recommendation, values = _automation_application_target(result, item)
+            values["software_version"] = software_version
+            prepared.append((item, recommendation, values))
+        invocation_id = result.invocation_id
+        main_report_id = result.main_report_id
+
+    results = [
+        _apply_one_automation_recommendation(
             project_id=project_id,
             invocation_id=invocation_id,
             main_report_id=main_report_id,

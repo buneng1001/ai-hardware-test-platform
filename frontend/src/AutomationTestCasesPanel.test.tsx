@@ -108,6 +108,36 @@ test("测试工程师可生成低可信度规则候选并从候选表跳回来�
   );
 });
 
+test("自动化用例表分别展示人工确认审计与技术校验状态", async () => {
+  const auditedCases = {
+    items: [
+      {
+        ...automationCases.items[0],
+        manual_review_status: "confirmed",
+        manual_reviewed_at: "2026-12-01T09:00:00Z",
+        manual_review_source: "intelligent_regression_apply",
+        validation_status: "failed",
+        validation_message: "步骤不完整",
+      },
+    ],
+  };
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(() => Promise.resolve(response(auditedCases))),
+  );
+
+  render(<AutomationTestCasesPanel productVersionId={11} />);
+  await screen.findByText("AUTO-000001");
+
+  expect(screen.getByText("人工已确认")).toBeInTheDocument();
+  expect(screen.getByText("技术校验失败")).toBeInTheDocument();
+  expect(
+    screen.getByText(/人工确认时间：2026-12-01T09:00:00Z/),
+  ).toBeInTheDocument();
+  expect(screen.getByText(/来源：智能回归建议应用/)).toBeInTheDocument();
+  expect(screen.getByRole("alert")).toHaveTextContent("步骤不完整");
+});
+
 test("编辑与 AI 反馈使用独立输入，反馈适配器不可用时保留用户文本", async () => {
   const fetchMock = vi.fn(
     (input: string | URL | Request, init?: RequestInit) => {
