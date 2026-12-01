@@ -307,6 +307,50 @@ export type RegressionExplanation = {
   content: string;
   evidence_refs: RegressionEvidence[];
 };
+export type RegressionApplicationSummary = {
+  target_product_version_id: number;
+  target_product_version: string;
+  source_test_case_id: number;
+  case_number: string;
+  applied_at: string;
+};
+export type RegressionApplicationFailure = {
+  kind: "existing" | "new";
+  id: number;
+  target_product_version_id: number;
+  target_product_version: string;
+  failure_stage: string;
+  message: string;
+  source_record_created: boolean;
+  next_step: string;
+  failed_at: string;
+};
+export type RegressionManualApplyItem = {
+  kind: "existing" | "new";
+  id: number;
+};
+export type RegressionManualApplyItemResult = {
+  kind: "existing" | "new";
+  id: number;
+  status: "applied" | "already_applied" | "failed";
+  target_product_version_id: number;
+  target_product_version: string;
+  source_test_case_id: number | null;
+  case_number: string | null;
+  applied_at: string | null;
+  message: string;
+  failure_stage?: string | null;
+  source_record_created: boolean;
+  next_step: string;
+  failed_at?: string | null;
+};
+export type RegressionManualApplyResult = {
+  project_id: number;
+  main_report_id: number;
+  target_product_version_id: number;
+  target_product_version: string;
+  results: RegressionManualApplyItemResult[];
+};
 export type RegressionCandidate = {
   id: number;
   title: string;
@@ -327,6 +371,8 @@ export type RegressionCandidate = {
     product_version: string;
     finding: string;
   })[];
+  application?: RegressionApplicationSummary | null;
+  application_failure?: RegressionApplicationFailure | null;
 };
 export type RegressionExistingCaseRecommendation = {
   id: number;
@@ -352,6 +398,8 @@ export type RegressionExistingCaseRecommendation = {
     finding: string;
   })[];
   source_recommendation_ids?: string[];
+  application?: RegressionApplicationSummary | null;
+  application_failure?: RegressionApplicationFailure | null;
 };
 export type RegressionInheritedRecommendation = {
   source_id: string;
@@ -425,9 +473,29 @@ export type RegressionResult = {
   summary: string;
   modules: string[];
   existing_case_recommendations?: RegressionExistingCaseRecommendation[];
+  application_failures?: RegressionApplicationFailure[];
+
   candidate_count: number;
   candidates: RegressionCandidate[];
 };
+export function applyManualRegression(
+  reportId: number,
+  command: {
+    target_product_version_id: number;
+    items: RegressionManualApplyItem[];
+    software_version?: string;
+  },
+) {
+  return request<RegressionManualApplyResult>(
+    `/api/fact-reports/${reportId}/intelligent-regression/apply-manual`,
+    {
+      method: "POST",
+      headers: jsonHeaders,
+      body: JSON.stringify(command),
+    },
+  );
+}
+
 export function getCurrentIntelligentRegression(
   groupId: number | undefined,
   reportId: number | null,

@@ -39,7 +39,7 @@ export function V020TestGroupAutomationRow({
       </td>
       <td>{item.title}</td>
       <td>{item.validation_status === "passed" ? "已校验" : "未校验"}</td>
-      <td>{item.source_software_version || "未填写"}</td>
+      <td>{item.source_software_version || "—"}</td>
       <td>
         <select
           multiple

@@ -170,13 +170,21 @@ def list_source_test_cases(
     parameters: list[object] = [version_id]
     for field, value in filters.items():
         if value:
-            clauses.append(f"c.{field} = ?")
+            if field == "software_version":
+                clauses.append("COALESCE(NULLIF(c.software_version, ''), product_version.version) = ?")
+            else:
+                clauses.append(f"c.{field} = ?")
             parameters.append(value)
     if automation.strip() == "missing":
         clauses.append("relations.source_test_case_id IS NULL")
     elif automation.strip() == "present":
         clauses.append("relations.source_test_case_id IS NOT NULL")
-    source_case_columns = ",".join(f"c.{field}" for field in SOURCE_CASE_FIELDS)
+    source_case_columns = ",".join(
+        "COALESCE(NULLIF(c.software_version, ''), product_version.version) AS software_version"
+        if field == "software_version"
+        else f"c.{field}"
+        for field in SOURCE_CASE_FIELDS
+    )
     with open_database() as connection:
         _ensure_version(connection, version_id)
         rows = connection.execute(
@@ -198,6 +206,7 @@ def list_source_test_cases(
                    ) AS selected,
                    COALESCE(relations.relations_json, '[]') AS relations_json
             FROM source_test_cases c
+            JOIN product_versions product_version ON product_version.id = c.product_version_id
             LEFT JOIN relations ON relations.source_test_case_id = c.id
             WHERE {" AND ".join(clauses)}
             ORDER BY c.id

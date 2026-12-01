@@ -193,6 +193,155 @@
   margin-left: auto;
 }
 
+.v030-regression-apply-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 18px;
+  margin: 12px 0;
+  padding: 12px 14px;
+  border: 1px solid var(--prototype-color-line);
+  border-radius: 9px;
+  background: var(--prototype-color-surface-muted);
+}
+
+.v030-regression-apply-actions > div {
+  display: grid;
+  gap: 4px;
+}
+
+.v030-regression-apply-actions strong {
+  color: var(--prototype-color-text);
+  font-size: 0.9rem;
+}
+
+.v030-regression-apply-actions p,
+.v030-regression-apply-message,
+.v030-regression-apply-error {
+  margin: 0;
+  color: var(--prototype-color-muted);
+  font-size: 0.84rem;
+  line-height: 1.5;
+}
+
+.v030-regression-apply-error {
+  color: var(--prototype-color-warning);
+}
+
+.v030-regression-application-status,
+.v030-regression-application-pending {
+  display: block;
+  margin-top: 5px;
+  color: var(--prototype-color-success, #3c9b72);
+  font-size: 0.74rem;
+  line-height: 1.35;
+  white-space: normal;
+}
+
+.v030-regression-application-pending {
+  color: var(--prototype-color-warning);
+}
+
+.v030-regression-application-source {
+  display: block;
+  margin-top: 3px;
+  color: var(--prototype-color-muted);
+  font-size: 0.72rem;
+  line-height: 1.35;
+  white-space: normal;
+}
+
+.v030-regression-application-failed {
+  display: block;
+  margin-top: 5px;
+  color: var(--prototype-color-danger, #d66b6b);
+  font-size: 0.74rem;
+  line-height: 1.35;
+  white-space: normal;
+}
+
+.v030-regression-apply-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 110;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgb(0 9 20 / 78%);
+}
+
+.v030-regression-apply-dialog {
+  width: min(560px, 96vw);
+  max-height: 90vh;
+  overflow: auto;
+  border: 1px solid var(--prototype-color-line);
+  border-radius: 12px;
+  background: var(--prototype-color-surface);
+  color: var(--prototype-color-text);
+  box-shadow: 0 18px 60px rgb(0 0 0 / 28%);
+}
+
+.v030-regression-apply-dialog header,
+.v030-regression-apply-dialog footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 14px 18px;
+}
+
+.v030-regression-apply-dialog header {
+  border-bottom: 1px solid var(--prototype-color-line);
+}
+
+.v030-regression-apply-dialog header h4 {
+  margin: 0 0 4px;
+}
+
+.v030-regression-apply-dialog header p,
+.v030-regression-apply-body p {
+  margin: 0;
+  color: var(--prototype-color-muted);
+  font-size: 0.88rem;
+  line-height: 1.6;
+}
+
+.v030-regression-apply-body {
+  display: grid;
+  gap: 14px;
+  padding: 18px;
+}
+
+.v030-regression-apply-body label {
+  display: grid;
+  gap: 6px;
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+
+.v030-regression-apply-body select,
+.v030-regression-apply-body input {
+  width: 100%;
+}
+
+.v030-regression-apply-dialog footer {
+  justify-content: flex-end;
+  border-top: 1px solid var(--prototype-color-line);
+}
+
+@media (max-width: 700px) {
+  .v030-regression-apply-actions {
+    align-items: stretch;
+  }
+
+  .v030-regression-apply-actions > button {
+    width: 100%;
+  }
+}
+
 .v030-regression-table-scroll {
   max-width: 100%;
   min-width: 0;

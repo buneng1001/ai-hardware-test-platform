@@ -137,7 +137,7 @@ export function V020TestGroupSourceCases({
                   <td>{item.case_number}</td>
                   <td>{item.title}</td>
                   <td>{item.test_type || "未填写"}</td>
-                  <td>{item.software_version || "未填写"}</td>
+                  <td>{item.software_version || "—"}</td>
                   <td className="prototype-automation-actions">
                     <button
                       className="prototype-secondary"

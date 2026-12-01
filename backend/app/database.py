@@ -4,7 +4,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
-LATEST_SCHEMA_VERSION = 43
+LATEST_SCHEMA_VERSION = 44
 
 
 def migrate_database(connection: sqlite3.Connection) -> None:
@@ -1150,6 +1150,36 @@ def migrate_database(connection: sqlite3.Connection) -> None:
             """
         )
         current_version = 43
+
+    if current_version < 44:
+        # T18: persist each manual regression recommendation's one-time application
+        # to a newly created source test case, including the target version and source snapshot.
+        connection.executescript(
+            """
+            CREATE TABLE IF NOT EXISTS regression_manual_applications (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                project_id INTEGER NOT NULL,
+                invocation_id TEXT NOT NULL,
+                main_report_id INTEGER NOT NULL,
+                recommendation_kind TEXT NOT NULL CHECK (recommendation_kind IN ('existing', 'new')),
+                recommendation_id INTEGER NOT NULL,
+                target_product_version_id INTEGER NOT NULL,
+                source_test_case_id INTEGER NOT NULL UNIQUE,
+                source_case_number TEXT NOT NULL DEFAULT '',
+                recommendation_snapshot TEXT NOT NULL,
+                applied_at TEXT NOT NULL,
+                FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE,
+                FOREIGN KEY (target_product_version_id) REFERENCES product_versions(id) ON DELETE CASCADE,
+                FOREIGN KEY (source_test_case_id) REFERENCES source_test_cases(id) ON DELETE CASCADE,
+                UNIQUE (project_id, invocation_id, recommendation_kind, recommendation_id)
+            );
+            CREATE INDEX IF NOT EXISTS idx_regression_manual_applications_invocation
+                ON regression_manual_applications(invocation_id);
+            INSERT OR IGNORE INTO schema_migrations (version) VALUES (44);
+            PRAGMA user_version = 44;
+            """
+        )
+        current_version = 44
 
 
 def get_data_dir() -> Path:

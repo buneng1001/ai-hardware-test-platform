@@ -391,3 +391,249 @@ test("T17 identical current invocation preserves selection and a new invocation 
   expect(checkbox("录像启动").checked).toBe(false);
   expect(screen.getByText(/已选 0 条/)).toBeTruthy();
 });
+
+test("T18 requires an explicit target version and applies only selected manual suggestions", async () => {
+  const calls: Array<{ url: string; method: string; body: string }> = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      calls.push({
+        url,
+        method: init?.method ?? "GET",
+        body: typeof init?.body === "string" ? init.body : "",
+      });
+      if (url === "/api/projects/1")
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              product_versions: [
+                {
+                  id: 8,
+                  project_id: 1,
+                  version: "EVT2",
+                  name: "工程验证版",
+                  description: "",
+                  ai_context: "",
+                  created_at: "",
+                  updated_at: "",
+                },
+              ],
+            }),
+          ),
+        );
+      if (url === "/api/fact-reports/20/intelligent-regression/apply-manual")
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              project_id: 1,
+              main_report_id: 20,
+              target_product_version_id: 8,
+              target_product_version: "EVT2",
+              results: [
+                {
+                  kind: "new",
+                  id: 1,
+                  status: "applied",
+                  target_product_version_id: 8,
+                  target_product_version: "EVT2",
+                  source_test_case_id: 901,
+                  case_number: "REG-000901",
+                  applied_at: "2026-11-30T12:00:00Z",
+                  message: "已新增到版本 EVT2",
+                },
+              ],
+            }),
+          ),
+        );
+      return Promise.resolve(
+        new Response(JSON.stringify({ detail: "unexpected request" }), {
+          status: 404,
+        }),
+      );
+    }),
+  );
+
+  render(<V030RegressionResult result={result()} />);
+  fireEvent.click(checkbox("录像启动"));
+  fireEvent.click(checkbox("录像完整性"));
+  fireEvent.click(screen.getByRole("button", { name: "加入用例表" }));
+
+  const dialog = await screen.findByRole("dialog", {
+    name: "加入人工回归用例",
+  });
+  const softwareVersion = within(dialog).getByRole("textbox", {
+    name: "软件版本（选填）",
+  }) as HTMLInputElement;
+  expect(softwareVersion.required).toBe(false);
+  expect(softwareVersion.placeholder).toContain("留空则沿用产品版本");
+  const targetVersion = within(dialog).getByRole("combobox", {
+    name: "目标产品版本",
+  }) as HTMLSelectElement;
+  expect(targetVersion.value).toBe("");
+  const confirm = within(dialog).getByRole("button", {
+    name: "确认加入",
+  }) as HTMLButtonElement;
+  expect(confirm.disabled).toBe(true);
+
+  fireEvent.change(targetVersion, { target: { value: "8" } });
+  expect(confirm.disabled).toBe(false);
+  fireEvent.change(softwareVersion, { target: { value: "V1.2.3" } });
+  fireEvent.click(confirm);
+
+  await waitFor(() => expect(screen.getByText("已加入 · EVT2")).toBeTruthy());
+  const applyCall = calls.find(
+    (item) =>
+      item.url === "/api/fact-reports/20/intelligent-regression/apply-manual",
+  );
+  expect(applyCall?.method).toBe("POST");
+  expect(JSON.parse(applyCall?.body ?? "{}")).toEqual({
+    target_product_version_id: 8,
+    software_version: "V1.2.3",
+    items: [{ kind: "new", id: 1 }],
+  });
+  expect(checkbox("录像启动").disabled).toBe(true);
+  expect(checkbox("录像完整性").checked).toBe(true);
+  expect(screen.getByText(/另有 1 条自动化建议保留，未提交/)).toBeTruthy();
+});
+
+test("T18 failed application stays visible with failure details and remains retryable", async () => {
+  let applyAttempt = 0;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn((input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === "/api/projects/1")
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              product_versions: [
+                {
+                  id: 8,
+                  project_id: 1,
+                  version: "EVT2",
+                  name: "工程验证版",
+                  description: "",
+                  ai_context: "",
+                  created_at: "",
+                  updated_at: "",
+                },
+              ],
+            }),
+          ),
+        );
+      if (url === "/api/fact-reports/20/intelligent-regression/apply-manual") {
+        applyAttempt += 1;
+        if (applyAttempt === 1) {
+          return Promise.resolve(
+            new Response(
+              JSON.stringify({
+                project_id: 1,
+                main_report_id: 20,
+                target_product_version_id: 8,
+                target_product_version: "EVT2",
+                results: [
+                  {
+                    kind: "new",
+                    id: 1,
+                    status: "failed",
+                    target_product_version_id: 8,
+                    target_product_version: "EVT2",
+                    source_test_case_id: null,
+                    case_number: null,
+                    applied_at: null,
+                    failure_stage: "建议来源映射写入",
+                    source_record_created: false,
+                    next_step: "检查数据库后重新选择本条建议并重试。",
+                    failed_at: "2026-11-30T12:00:00Z",
+                    message:
+                      "建议来源映射写入失败：数据库异常。本条来源用例已回滚，未创建正式记录。",
+                  },
+                ],
+              }),
+            ),
+          );
+        }
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              project_id: 1,
+              main_report_id: 20,
+              target_product_version_id: 8,
+              target_product_version: "EVT2",
+              results: [
+                {
+                  kind: "new",
+                  id: 1,
+                  status: "applied",
+                  target_product_version_id: 8,
+                  target_product_version: "EVT2",
+                  source_test_case_id: 901,
+                  case_number: "REG-000901",
+                  applied_at: "2026-11-30T12:01:00Z",
+                  failure_stage: null,
+                  source_record_created: true,
+                  next_step: "",
+                  failed_at: null,
+                  message: "已新增到版本 EVT2",
+                },
+              ],
+            }),
+          ),
+        );
+      }
+      return Promise.resolve(new Response("{}", { status: 404 }));
+    }),
+  );
+
+  render(<V030RegressionResult result={result()} />);
+  fireEvent.click(checkbox("录像启动"));
+  fireEvent.click(screen.getByRole("button", { name: "加入用例表" }));
+  const dialog = await screen.findByRole("dialog", {
+    name: "加入人工回归用例",
+  });
+  fireEvent.change(
+    within(dialog).getByRole("combobox", { name: "目标产品版本" }),
+    { target: { value: "8" } },
+  );
+  fireEvent.click(within(dialog).getByRole("button", { name: "确认加入" }));
+
+  expect(await screen.findByText("加入失败 · 建议来源映射写入")).toBeTruthy();
+  expect(checkbox("录像启动").checked).toBe(true);
+  expect(checkbox("录像启动").disabled).toBe(false);
+  fireEvent.click(within(dialog).getAllByRole("button", { name: "取消" })[0]);
+  fireEvent.click(screen.getByRole("button", { name: /录像启动/ }));
+  expect(screen.getByText(/是否创建正式记录：否/)).toBeTruthy();
+  expect(screen.getByText(/检查数据库后重新选择本条建议并重试/)).toBeTruthy();
+
+  fireEvent.click(screen.getByRole("button", { name: "加入用例表" }));
+  const retryDialog = await screen.findByRole("dialog", {
+    name: "加入人工回归用例",
+  });
+  fireEvent.change(
+    within(retryDialog).getByRole("combobox", { name: "目标产品版本" }),
+    { target: { value: "8" } },
+  );
+  fireEvent.click(
+    within(retryDialog).getByRole("button", { name: "确认加入" }),
+  );
+  await waitFor(() => expect(screen.getByText("已加入 · EVT2")).toBeTruthy());
+  expect(screen.queryByText("加入失败 · 建议来源映射写入")).toBeNull();
+  expect(checkbox("录像启动").disabled).toBe(true);
+});
+
+test("T18 already-applied recommendations remain visible but cannot be selected again", () => {
+  const data = result();
+  data.candidates[0].application = {
+    target_product_version_id: 8,
+    target_product_version: "EVT2",
+    source_test_case_id: 901,
+    case_number: "REG-000901",
+    applied_at: "2026-11-30T12:00:00Z",
+  };
+  render(<V030RegressionResult result={data} />);
+  expect(checkbox("录像启动").disabled).toBe(true);
+  expect(screen.getByText("已加入 · EVT2")).toBeTruthy();
+  expect(screen.getByText(/可加入用例表的人工建议：0 条/)).toBeTruthy();
+  expect(screen.getByText(/来源用例：REG-000901（ID #901）/)).toBeTruthy();
+});
