@@ -181,6 +181,7 @@ export function V030RegressionResult({ result }: { result: RegressionResult }) {
   const [applyVersionsLoading, setApplyVersionsLoading] = useState(false);
   const [applyVersionsError, setApplyVersionsError] = useState("");
   const [applyTargetVersionId, setApplyTargetVersionId] = useState("");
+  const [applySoftwareVersion, setApplySoftwareVersion] = useState("");
   const [applyBusy, setApplyBusy] = useState(false);
   const [applyMessage, setApplyMessage] = useState("");
   const [applyError, setApplyError] = useState("");
@@ -313,6 +314,7 @@ export function V030RegressionResult({ result }: { result: RegressionResult }) {
     setApplyDialogOpen(false);
     setApplicationFailureByKey({});
     setApplyTargetVersionId("");
+    setApplySoftwareVersion("");
     setApplyMessage("");
     setApplyError("");
   }, [result.invocation_id]);
@@ -405,6 +407,7 @@ export function V030RegressionResult({ result }: { result: RegressionResult }) {
     setApplyVersionsLoading(true);
     setApplyVersionsError("");
     setApplyTargetVersionId("");
+    setApplySoftwareVersion("");
     setApplyMessage("");
     setApplyError("");
     try {
@@ -432,6 +435,7 @@ export function V030RegressionResult({ result }: { result: RegressionResult }) {
     try {
       const response = await applyManualRegression(result.main_report_id, {
         target_product_version_id: Number(applyTargetVersionId),
+        software_version: applySoftwareVersion.trim(),
         items: selectedManualRows.map((item) => ({
           kind: item.objectType,
           id: item.id,
@@ -1125,6 +1129,28 @@ export function V030RegressionResult({ result }: { result: RegressionResult }) {
                   ))}
                 </select>
               </label>
+              <label>
+                软件版本（选填）
+                <input
+                  aria-label="软件版本（选填）"
+                  value={applySoftwareVersion}
+                  onChange={(event) =>
+                    setApplySoftwareVersion(event.target.value)
+                  }
+                  maxLength={120}
+                  placeholder="例如 V1.2.3；留空则沿用产品版本"
+                  disabled={applyBusy}
+                />
+              </label>
+              <p>
+                留空时，软件版本默认沿用产品版本：
+                <strong>
+                  {applyVersions.find(
+                    (version) => String(version.id) === applyTargetVersionId,
+                  )?.version ?? "尚未选择"}
+                </strong>
+                。
+              </p>
               {applyVersionsLoading && (
                 <p role="status">正在加载项目产品版本…</p>
               )}

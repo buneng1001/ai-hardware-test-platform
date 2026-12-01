@@ -166,6 +166,7 @@ class RegressionManualApplyItem(StrictModel):
 
 class RegressionManualApplyCommand(StrictModel):
     target_product_version_id: int = Field(gt=0)
+    software_version: str | None = Field(default=None, max_length=120)
     items: list[RegressionManualApplyItem] = Field(min_length=1, max_length=100)
 
     @model_validator(mode="after")
@@ -2483,7 +2484,7 @@ def _apply_one_manual_recommendation(
                     "",
                     "",
                     "",
-                    "",
+                    values["software_version"],
                     0,
                     timestamp,
                 )
@@ -2623,14 +2624,15 @@ def apply_manual_regression_to_source_cases(report_id: int, command: RegressionM
         if target["project_id"] != project_id:
             raise HTTPException(422, "目标产品版本必须属于当前智能回归建议所在项目")
 
+        target_version = target["version"]
+        software_version = (command.software_version or "").strip() or target_version
         prepared: list[
             tuple[RegressionManualApplyItem, RegressionCandidate | RegressionExistingCase, dict[str, str]]
         ] = []
         for item in command.items:
             recommendation, values = _manual_application_target(result, item)
+            values["software_version"] = software_version
             prepared.append((item, recommendation, values))
-
-        target_version = target["version"]
         invocation_id = result.invocation_id
         main_report_id = result.main_report_id
 

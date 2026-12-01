@@ -145,6 +145,13 @@ def test_t18_applies_only_selected_manual_suggestions_to_explicit_target_version
     assert old_import.status_code == 201, old_import.text
     old_case = _source_cases(client, target_version_id)[0]
     old_snapshot = dict(old_case)
+    assert old_case["software_version"] == "EVT2"
+    filtered_by_inherited_version = client.get(
+        f"/api/product-versions/{target_version_id}/source-test-cases",
+        params={"software_version": "EVT2"},
+    )
+    assert filtered_by_inherited_version.status_code == 200
+    assert any(item["id"] == old_case["id"] for item in filtered_by_inherited_version.json()["items"])
 
     command = {
         "target_product_version_id": target_version_id,
@@ -170,8 +177,8 @@ def test_t18_applies_only_selected_manual_suggestions_to_explicit_target_version
         ).fetchall()
     assert len(persisted_versions) == len(created)
     assert all(row["product_version_id"] == target_version_id for row in persisted_versions)
-    # T18 currently manages product-version ownership only; independent software version is deferred.
-    assert all(row["software_version"] == "" for row in persisted_versions)
+    # With no independent software version supplied, the selected product version is inherited.
+    assert all(row["software_version"] == "EVT2" for row in persisted_versions)
     assert all(item["priority"] == "高" for item in created)
     assert all(item["case_number"].startswith("REG-") for item in created)
     assert all(item["title"] == "录像文件完整性" for item in created)
@@ -211,6 +218,24 @@ def test_t18_applies_only_selected_manual_suggestions_to_explicit_target_version
         "REG-"
     )
     assert next(item for item in current["candidates"] if item["id"] == 3)["application"] is None
+
+
+def test_t18_accepts_optional_explicit_software_version(prepared, monkeypatch):
+    client, project_id, _, _, report, _ = _seed_manual_recommendations(prepared, monkeypatch)
+    _, target_version_id, _ = t15._create_group(client, project_id=project_id, version="EVT2")
+    response = client.post(
+        _apply_url(report),
+        json={
+            "target_product_version_id": target_version_id,
+            "software_version": "V1.2.3",
+            "items": [{"kind": "new", "id": 1}],
+        },
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["results"][0]["status"] == "applied"
+    created = _source_cases(client, target_version_id)
+    assert len(created) == 1
+    assert created[0]["software_version"] == "V1.2.3"
 
 
 def test_t18_rejects_automation_foreign_target_and_unknown_suggestions_without_writes(prepared, monkeypatch):

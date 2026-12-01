@@ -168,9 +168,7 @@ export function V020SourceCaseTable({
                 <td className="is-narrow">{item.module || "未分类"}</td>
                 <td className="is-narrow">{item.test_type || "未填写"}</td>
                 <td className="is-narrow">{item.priority || "未填写"}</td>
-                <td className="is-narrow">
-                  {item.software_version || "未填写"}
-                </td>
+                <td className="is-narrow">{item.software_version || "—"}</td>
               </tr>
             );
           })}

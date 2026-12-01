@@ -483,6 +483,7 @@ export function applyManualRegression(
   command: {
     target_product_version_id: number;
     items: RegressionManualApplyItem[];
+    software_version?: string;
   },
 ) {
   return request<RegressionManualApplyResult>(

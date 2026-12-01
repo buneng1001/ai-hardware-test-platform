@@ -322,7 +322,8 @@
   font-weight: 600;
 }
 
-.v030-regression-apply-body select {
+.v030-regression-apply-body select,
+.v030-regression-apply-body input {
   width: 100%;
 }
 

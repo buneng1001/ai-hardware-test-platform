@@ -462,7 +462,11 @@ test("T18 requires an explicit target version and applies only selected manual s
   const dialog = await screen.findByRole("dialog", {
     name: "加入人工回归用例",
   });
-  expect(within(dialog).queryByLabelText(/软件版本/)).toBeNull();
+  const softwareVersion = within(dialog).getByRole("textbox", {
+    name: "软件版本（选填）",
+  }) as HTMLInputElement;
+  expect(softwareVersion.required).toBe(false);
+  expect(softwareVersion.placeholder).toContain("留空则沿用产品版本");
   const targetVersion = within(dialog).getByRole("combobox", {
     name: "目标产品版本",
   }) as HTMLSelectElement;
@@ -474,6 +478,7 @@ test("T18 requires an explicit target version and applies only selected manual s
 
   fireEvent.change(targetVersion, { target: { value: "8" } });
   expect(confirm.disabled).toBe(false);
+  fireEvent.change(softwareVersion, { target: { value: "V1.2.3" } });
   fireEvent.click(confirm);
 
   await waitFor(() => expect(screen.getByText("已加入 · EVT2")).toBeTruthy());
@@ -484,6 +489,7 @@ test("T18 requires an explicit target version and applies only selected manual s
   expect(applyCall?.method).toBe("POST");
   expect(JSON.parse(applyCall?.body ?? "{}")).toEqual({
     target_product_version_id: 8,
+    software_version: "V1.2.3",
     items: [{ kind: "new", id: 1 }],
   });
   expect(checkbox("录像启动").disabled).toBe(true);
