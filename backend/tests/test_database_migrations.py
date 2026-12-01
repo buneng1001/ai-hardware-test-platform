@@ -274,9 +274,7 @@ def test_regression_manual_application_migration_creates_idempotent_trace_table(
         "target_test_group_id",
     } <= columns
     assert "idx_regression_manual_applications_invocation" in indexes
-    assert {row[2] for row in foreign_keys} == {
-        "projects", "product_versions", "source_test_cases", "test_groups"
-    }
+    assert {row[2] for row in foreign_keys} == {"projects", "product_versions", "source_test_cases", "test_groups"}
 
 
 def test_t19_automation_application_migration_adds_separate_review_fields_and_asset_mapping(tmp_path, monkeypatch):

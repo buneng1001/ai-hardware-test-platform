@@ -34,9 +34,7 @@ def add_authorized_automation_to_group(
         raise ValueError("自动化建议未获得加入当前测试组的授权")
     if authorization["target_product_version_id"] != authorization["product_version_id"]:
         raise ValueError("自动化资产与目标产品版本不一致")
-    group = connection.execute(
-        "SELECT product_version_id FROM test_groups WHERE id = ?", (test_group_id,)
-    ).fetchone()
+    group = connection.execute("SELECT product_version_id FROM test_groups WHERE id = ?", (test_group_id,)).fetchone()
     if group is None or group["product_version_id"] != authorization["product_version_id"]:
         raise ValueError("目标测试组不存在或与自动化资产产品版本不一致")
     if authorization["validation_status"] != "passed":
@@ -61,8 +59,7 @@ def add_authorized_automation_to_group(
     if inserted:
         connection.execute("UPDATE test_groups SET updated_at = ? WHERE id = ?", (timestamp, test_group_id))
         connection.execute(
-            "UPDATE projects SET updated_at = ? WHERE id = "
-            "(SELECT project_id FROM product_versions WHERE id = ?)",
+            "UPDATE projects SET updated_at = ? WHERE id = (SELECT project_id FROM product_versions WHERE id = ?)",
             (timestamp, authorization["product_version_id"]),
         )
     return True

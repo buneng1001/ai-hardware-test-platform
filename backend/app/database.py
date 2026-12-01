@@ -1252,9 +1252,7 @@ def migrate_database(connection: sqlite3.Connection) -> None:
                 "INTEGER REFERENCES test_groups(id) ON DELETE SET NULL"
             )
         if "test_group_added_at" not in automation_columns:
-            connection.execute(
-                "ALTER TABLE regression_automation_applications ADD COLUMN test_group_added_at TEXT"
-            )
+            connection.execute("ALTER TABLE regression_automation_applications ADD COLUMN test_group_added_at TEXT")
         connection.executescript(
             """
             CREATE INDEX IF NOT EXISTS idx_regression_automation_group_authorization
