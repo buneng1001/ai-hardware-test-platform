@@ -10,12 +10,14 @@ import { REGRESSION_OVERVIEW_EXPAND_EVENT } from "./V020PrototypeShared";
 import {
   applyAutomationRegression,
   applyManualRegression,
+  applyRegressionToTestGroup,
   getFactReport,
   type RegressionApplicationFailure,
   type RegressionApplicationSummary,
   type RegressionResult,
 } from "./factReportsApi";
 import { getProject, type ProductVersion } from "./projectsApi";
+import { listTestGroups, type TestGroupSummary } from "./testGroupsApi";
 import "./V030RegressionResult.css";
 
 type RegressionObjectType = "existing" | "new";
@@ -187,6 +189,16 @@ export function V030RegressionResult({ result }: { result: RegressionResult }) {
   const [applyBusy, setApplyBusy] = useState(false);
   const [applyMessage, setApplyMessage] = useState("");
   const [applyError, setApplyError] = useState("");
+  const [groupApplyDialogOpen, setGroupApplyDialogOpen] = useState(false);
+  const [groupApplyLoading, setGroupApplyLoading] = useState(false);
+  const [groupApplyError, setGroupApplyError] = useState("");
+  const [applyGroups, setApplyGroups] = useState<
+    Array<TestGroupSummary & { product_version: string }>
+  >([]);
+  const [applyTargetGroupId, setApplyTargetGroupId] = useState("");
+  const [groupAutomationAction, setGroupAutomationAction] = useState<
+    "add" | "defer" | ""
+  >("");
 
   const existingRecommendations = result.existing_case_recommendations ?? [];
   const rows = useMemo<RegressionRow[]>(() => {
@@ -316,6 +328,12 @@ export function V030RegressionResult({ result }: { result: RegressionResult }) {
     setObjectType("");
     setApplicationByKey({});
     setApplyDialogOpen(false);
+    setGroupApplyDialogOpen(false);
+    setGroupApplyLoading(false);
+    setGroupApplyError("");
+    setApplyGroups([]);
+    setApplyTargetGroupId("");
+    setGroupAutomationAction("");
     setApplicationFailureByKey({});
     setApplyTargetVersionId("");
     setApplySoftwareVersion("");
@@ -556,6 +574,167 @@ export function V030RegressionResult({ result }: { result: RegressionResult }) {
       setApplyBusy(false);
     }
   };
+  const openGroupApplyDialog = async () => {
+    if (!selectedManualRows.length && !selectedAutomationRows.length) return;
+    setGroupApplyDialogOpen(true);
+    setGroupApplyLoading(true);
+    setGroupApplyError("");
+    setApplyGroups([]);
+    setApplyTargetGroupId("");
+    setGroupAutomationAction(selectedAutomationRows.length ? "" : "defer");
+    try {
+      const project = await getProject(result.project_id);
+      const groupsByVersion = await Promise.all(
+        project.product_versions.map(async (version) => {
+          const groups: TestGroupSummary[] = [];
+          let page = 1;
+          let total = 0;
+          do {
+            const response = await listTestGroups(version.id, {
+              page,
+              page_size: 100,
+              hidden: false,
+              sort: "name_asc",
+            });
+            groups.push(...response.items);
+            total = response.total;
+            page += 1;
+          } while (groups.length < total);
+          return groups.map((group) => ({
+            ...group,
+            product_version: version.version,
+          }));
+        }),
+      );
+      const options = groupsByVersion.flat().filter((group) => !group.hidden);
+      setApplyGroups(options);
+      if (!options.length)
+        setGroupApplyError(
+          "当前项目没有可选的测试组，请先在对应产品版本中创建测试组。",
+        );
+    } catch (error) {
+      setGroupApplyError(
+        error instanceof Error ? error.message : "测试组列表加载失败",
+      );
+    } finally {
+      setGroupApplyLoading(false);
+    }
+  };
+
+  const confirmGroupApply = async () => {
+    if (
+      !applyTargetGroupId ||
+      (!selectedManualRows.length && !selectedAutomationRows.length) ||
+      (selectedAutomationRows.length > 0 && !groupAutomationAction) ||
+      applyBusy
+    )
+      return;
+    setApplyBusy(true);
+    setApplyError("");
+    setGroupApplyError("");
+    setApplyMessage("");
+    try {
+      const response = await applyRegressionToTestGroup(result.main_report_id, {
+        test_group_id: Number(applyTargetGroupId),
+        manual_items: selectedManualRows.map((item) => ({
+          kind: item.objectType,
+          id: item.id,
+        })),
+        automation_items: selectedAutomationRows.map((item) => ({
+          kind: item.objectType,
+          id: item.id,
+        })),
+        automation_action: groupAutomationAction === "add" ? "add" : "defer",
+      });
+      const allResults = [
+        ...response.manual_results,
+        ...response.automation_results,
+      ];
+      const keysByIdentity = new Map(
+        [...selectedManualRows, ...selectedAutomationRows].map((item) => [
+          item.objectType + ":" + item.id,
+          item.key,
+        ]),
+      );
+      const nextApplications: Record<string, RegressionApplicationSummary> = {};
+      const completedKeys = new Set<string>();
+      setApplicationFailureByKey((previous) => {
+        const next = { ...previous };
+        for (const item of allResults) {
+          const key = keysByIdentity.get(item.kind + ":" + item.id);
+          if (!key) continue;
+          if (item.status === "failed") {
+            next[key] = {
+              kind: item.kind,
+              id: item.id,
+              target_product_version_id: item.target_product_version_id,
+              target_product_version: item.target_product_version,
+              failure_stage: item.failure_stage ?? "数据库事务",
+              message: item.message,
+              source_record_created: item.source_record_created,
+              next_step: item.next_step,
+              automation_record_created: item.automation_record_created,
+              failed_at: item.failed_at ?? "",
+            };
+          } else {
+            next[key] = null;
+          }
+        }
+        return next;
+      });
+      for (const item of allResults) {
+        const key = keysByIdentity.get(item.kind + ":" + item.id);
+        if (!key || item.status === "failed") continue;
+        nextApplications[key] = {
+          target_product_version_id: item.target_product_version_id,
+          target_product_version: item.target_product_version,
+          source_test_case_id: item.source_test_case_id!,
+          case_number: item.case_number!,
+          applied_at: item.applied_at!,
+          automation_test_case_id: item.automation_test_case_id,
+          automation_case_number: item.automation_case_number,
+          validation_status: item.validation_status,
+          validation_message: item.validation_message ?? "",
+          manual_review_status: item.manual_review_status,
+          manual_reviewed_at: item.manual_reviewed_at,
+          manual_review_source: item.manual_review_source ?? "",
+        };
+        completedKeys.add(key);
+      }
+      setApplicationByKey((previous) => ({ ...previous, ...nextApplications }));
+      setSelected((previous) => {
+        const next = new Set(previous);
+        for (const key of completedKeys) next.delete(key);
+        return next;
+      });
+
+      const manualAdded = response.manual_results.filter(
+        (item) => item.status !== "failed",
+      ).length;
+      const automationAdded = response.automation_results.filter(
+        (item) => item.test_group_status === "added",
+      ).length;
+      const automationPending = response.automation_results.filter(
+        (item) => item.test_group_status === "pending_validation",
+      ).length;
+      const automationDeferred = response.deferred_automation.length;
+      const failed = allResults.filter((item) => item.status === "failed");
+      const summary = `测试组「${response.test_group_name}」：人工建议 ${manualAdded} 条已加入；自动化建议 ${automationAdded} 条已加入、${automationPending} 条待技术校验；${automationDeferred} 条自动化建议已暂缓且未创建资产。`;
+      setApplyMessage(summary);
+      if (failed.length) {
+        setGroupApplyError(failed.map((item) => item.message).join("；"));
+      } else {
+        setGroupApplyDialogOpen(false);
+      }
+    } catch (error) {
+      setGroupApplyError(
+        error instanceof Error ? error.message : "加入指定测试组失败，请重试",
+      );
+    } finally {
+      setApplyBusy(false);
+    }
+  };
+
   const closePreview = () => {
     setPreview(null);
     sourceButton.current?.focus();
@@ -821,13 +1000,24 @@ export function V030RegressionResult({ result }: { result: RegressionResult }) {
           >
             加入用例表
           </button>
+          <button
+            type="button"
+            className="prototype-secondary"
+            disabled={
+              (!selectedManualRows.length && !selectedAutomationRows.length) ||
+              applyBusy
+            }
+            onClick={() => void openGroupApplyDialog()}
+          >
+            加入指定测试组
+          </button>
         </div>
         {applyMessage && (
           <p className="v030-regression-apply-message" role="status">
             {applyMessage}
           </p>
         )}
-        {applyError && !applyDialogOpen && (
+        {applyError && !applyDialogOpen && !groupApplyDialogOpen && (
           <p className="v030-regression-apply-error" role="alert">
             {applyError}
           </p>
@@ -1335,6 +1525,117 @@ export function V030RegressionResult({ result }: { result: RegressionResult }) {
                 onClick={() => void confirmApply()}
               >
                 {applyBusy ? "正在加入…" : "确认加入"}
+              </button>
+            </footer>
+          </section>
+        </div>
+      )}
+      {groupApplyDialogOpen && (
+        <div className="v030-regression-apply-overlay">
+          <section
+            className="v030-regression-apply-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-label="加入指定测试组"
+          >
+            <header>
+              <div>
+                <h4>加入指定测试组</h4>
+                <p>目标产品版本由所选测试组确定，不会自动创建或复制测试组</p>
+              </div>
+              <button
+                type="button"
+                className="prototype-secondary"
+                onClick={() => setGroupApplyDialogOpen(false)}
+                disabled={applyBusy}
+              >
+                取消
+              </button>
+            </header>
+            <div className="v030-regression-apply-body">
+              <p>
+                本次选择：人工建议 {selectedManualRows.length} 条 · 自动化建议{" "}
+                {selectedAutomationRows.length} 条。
+                人工建议直接加入所选测试组。
+              </p>
+              <label>
+                目标测试组
+                <select
+                  aria-label="目标测试组"
+                  value={applyTargetGroupId}
+                  onChange={(event) =>
+                    setApplyTargetGroupId(event.target.value)
+                  }
+                  disabled={groupApplyLoading || applyBusy}
+                >
+                  <option value="">请选择已有测试组</option>
+                  {applyGroups.map((group) => (
+                    <option key={group.id} value={group.id}>
+                      {group.name} · {group.product_version}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {selectedAutomationRows.length > 0 && (
+                <fieldset>
+                  <legend>自动化建议处理方式（需要明确确认）</legend>
+                  <label>
+                    <input
+                      type="radio"
+                      name="group-automation-action"
+                      value="add"
+                      checked={groupAutomationAction === "add"}
+                      onChange={() => setGroupAutomationAction("add")}
+                      disabled={applyBusy}
+                    />
+                    确认加入自动化资产，并在技术校验通过后加入测试组
+                  </label>
+                  <label>
+                    <input
+                      type="radio"
+                      name="group-automation-action"
+                      value="defer"
+                      checked={groupAutomationAction === "defer"}
+                      onChange={() => setGroupAutomationAction("defer")}
+                      disabled={applyBusy}
+                    />
+                    暂不加入自动化（不创建自动化资产，仅处理人工建议）
+                  </label>
+                  {groupAutomationAction === "add" && (
+                    <p>
+                      若技术校验失败，系统会保留自动化资产、失败原因和本次授权，但不会加入测试组；后续校验通过后自动加入，无需再次确认。
+                    </p>
+                  )}
+                </fieldset>
+              )}
+              {groupApplyLoading && (
+                <p role="status">正在加载项目已有测试组…</p>
+              )}
+              {groupApplyError && <p role="alert">{groupApplyError}</p>}
+            </div>
+            <footer>
+              <button
+                type="button"
+                className="prototype-secondary"
+                onClick={() => setGroupApplyDialogOpen(false)}
+                disabled={applyBusy}
+              >
+                取消
+              </button>
+              <button
+                type="button"
+                className="prototype-primary"
+                disabled={
+                  !applyTargetGroupId ||
+                  groupApplyLoading ||
+                  Boolean(groupApplyError) ||
+                  (selectedAutomationRows.length > 0 &&
+                    !groupAutomationAction) ||
+                  applyBusy
+                }
+                onClick={() => void confirmGroupApply()}
+              >
+                {applyBusy ? "正在加入…" : "确认应用到测试组"}
               </button>
             </footer>
           </section>

@@ -271,9 +271,12 @@ def test_regression_manual_application_migration_creates_idempotent_trace_table(
         "source_case_number",
         "recommendation_snapshot",
         "applied_at",
+        "target_test_group_id",
     } <= columns
     assert "idx_regression_manual_applications_invocation" in indexes
-    assert {row[2] for row in foreign_keys} == {"projects", "product_versions", "source_test_cases"}
+    assert {row[2] for row in foreign_keys} == {
+        "projects", "product_versions", "source_test_cases", "test_groups"
+    }
 
 
 def test_t19_automation_application_migration_adds_separate_review_fields_and_asset_mapping(tmp_path, monkeypatch):
@@ -288,7 +291,7 @@ def test_t19_automation_application_migration_adds_separate_review_fields_and_as
         indexes = connection.execute("PRAGMA index_list(regression_automation_applications)").fetchall()
         foreign_keys = connection.execute("PRAGMA foreign_key_list(regression_automation_applications)").fetchall()
         assert connection.execute("PRAGMA user_version").fetchone()[0] == LATEST_SCHEMA_VERSION
-        assert LATEST_SCHEMA_VERSION == 45
+        assert LATEST_SCHEMA_VERSION == 46
 
     assert {
         "manual_review_status",
@@ -310,6 +313,8 @@ def test_t19_automation_application_migration_adds_separate_review_fields_and_as
         "automation_case_number",
         "recommendation_snapshot",
         "applied_at",
+        "target_test_group_id",
+        "test_group_added_at",
     } <= application_columns
     assert "idx_regression_automation_applications_invocation" in {row[1] for row in indexes}
     assert {row[2] for row in foreign_keys} == {
@@ -317,6 +322,7 @@ def test_t19_automation_application_migration_adds_separate_review_fields_and_as
         "product_versions",
         "source_test_cases",
         "automation_test_cases",
+        "test_groups",
     }
 
     unique_index_columns = set()

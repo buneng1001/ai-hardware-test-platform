@@ -58,13 +58,14 @@ export function listTestGroups(
     sort?: string;
     hidden?: boolean;
     page?: number;
+    page_size?: number;
   } = {},
 ) {
   const params = new URLSearchParams({
     search: options.search ?? "",
     sort: options.sort ?? "updated_desc",
     page: String(options.page ?? 1),
-    page_size: "20",
+    page_size: String(options.page_size ?? 20),
   });
   if (options.hidden !== undefined)
     params.set("hidden", String(options.hidden));

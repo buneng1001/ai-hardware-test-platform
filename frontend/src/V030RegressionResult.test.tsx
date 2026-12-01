@@ -967,3 +967,289 @@ test("T19 failed automation application remains selected and retryable", async (
   expect(screen.getByText(/检查数据库后重新选择本条建议并重试/)).toBeTruthy();
   expect(screen.getByText(/是否创建自动化资产：否/)).toBeTruthy();
 });
+
+test("T20 mixed application selects an existing group and retains failed automation assets for later validation", async () => {
+  const calls: Array<{ url: string; method: string; body: string }> = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const method = init?.method ?? "GET";
+      const body = typeof init?.body === "string" ? init.body : "";
+      calls.push({ url, method, body });
+      if (url === "/api/projects/1")
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              id: 1,
+              product_versions: [
+                {
+                  id: 8,
+                  project_id: 1,
+                  version: "EVT2",
+                  name: "工程验证版",
+                  description: "",
+                  ai_context: "",
+                  created_at: "",
+                  updated_at: "",
+                },
+              ],
+            }),
+          ),
+        );
+      if (url.startsWith("/api/product-versions/8/test-groups?"))
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              items: [
+                {
+                  id: 88,
+                  product_version_id: 8,
+                  name: "指定回归组",
+                  description: "",
+                  hidden: false,
+                  source_test_case_count: 0,
+                  automation_test_case_count: 0,
+                  data_package_assignment_count: 0,
+                  created_at: "",
+                  updated_at: "",
+                },
+              ],
+              page: 1,
+              page_size: 100,
+              total: 1,
+            }),
+          ),
+        );
+      if (
+        url === "/api/fact-reports/20/intelligent-regression/apply-test-group"
+      )
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              project_id: 1,
+              main_report_id: 20,
+              test_group_id: 88,
+              test_group_name: "指定回归组",
+              target_product_version_id: 8,
+              target_product_version: "EVT2",
+              automation_action: "add",
+              manual_results: [
+                {
+                  kind: "new",
+                  id: 1,
+                  status: "applied",
+                  target_product_version_id: 8,
+                  target_product_version: "EVT2",
+                  source_test_case_id: 301,
+                  case_number: "REG-000301",
+                  applied_at: "2026-12-01T09:00:00Z",
+                  source_record_created: true,
+                  next_step: "",
+                  message: "已加入测试组",
+                  test_group_status: "added",
+                },
+              ],
+              automation_results: [
+                {
+                  kind: "new",
+                  id: 2,
+                  status: "applied",
+                  target_product_version_id: 8,
+                  target_product_version: "EVT2",
+                  source_test_case_id: 302,
+                  case_number: "REG-000302",
+                  automation_test_case_id: 402,
+                  automation_case_number: "AUTO-000402",
+                  applied_at: "2026-12-01T09:00:00Z",
+                  validation_status: "failed",
+                  validation_message: "缺少可判定的预期信号",
+                  manual_review_status: "confirmed",
+                  manual_reviewed_at: "2026-12-01T09:00:00Z",
+                  manual_review_source: "intelligent_regression_apply",
+                  source_record_created: true,
+                  automation_record_created: true,
+                  next_step: "校验通过后自动加入测试组",
+                  message: "资产已保留，等待技术校验",
+                  test_group_status: "pending_validation",
+                },
+              ],
+              deferred_automation: [],
+            }),
+          ),
+        );
+      return Promise.resolve(new Response("{}", { status: 404 }));
+    }),
+  );
+
+  render(<V030RegressionResult result={result()} />);
+  fireEvent.click(checkbox("录像启动"));
+  fireEvent.click(checkbox("录像完整性"));
+  fireEvent.click(screen.getByRole("button", { name: "加入指定测试组" }));
+  const dialog = await screen.findByRole("dialog", { name: "加入指定测试组" });
+  fireEvent.change(
+    within(dialog).getByRole("combobox", { name: "目标测试组" }),
+    {
+      target: { value: "88" },
+    },
+  );
+  fireEvent.click(
+    within(dialog).getByRole("radio", {
+      name: /确认加入自动化资产，并在技术校验通过后加入测试组/,
+    }),
+  );
+  fireEvent.click(
+    within(dialog).getByRole("button", { name: "确认应用到测试组" }),
+  );
+
+  await waitFor(() =>
+    expect(screen.getByText(/测试组「指定回归组」/)).toBeTruthy(),
+  );
+  expect(screen.getByText(/1 条待技术校验/)).toBeTruthy();
+  expect(
+    screen.getByText(/技术校验：失败 · 缺少可判定的预期信号/),
+  ).toBeTruthy();
+  expect(checkbox("录像启动").disabled).toBe(true);
+  expect(checkbox("录像完整性").disabled).toBe(true);
+  const applyCall = calls.find(
+    (item) =>
+      item.url ===
+      "/api/fact-reports/20/intelligent-regression/apply-test-group",
+  );
+  expect(applyCall?.method).toBe("POST");
+  expect(JSON.parse(applyCall?.body ?? "{}")).toEqual({
+    test_group_id: 88,
+    manual_items: [{ kind: "new", id: 1 }],
+    automation_items: [{ kind: "new", id: 2 }],
+    automation_action: "add",
+  });
+});
+
+test("T20 deferring automation still applies manual recommendations and keeps deferred rows selected", async () => {
+  const calls: Array<{ url: string; body: string }> = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const body = typeof init?.body === "string" ? init.body : "";
+      calls.push({ url, body });
+      if (url === "/api/projects/1")
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              id: 1,
+              product_versions: [
+                {
+                  id: 8,
+                  project_id: 1,
+                  version: "EVT2",
+                  name: "工程验证版",
+                  description: "",
+                  ai_context: "",
+                  created_at: "",
+                  updated_at: "",
+                },
+              ],
+            }),
+          ),
+        );
+      if (url.startsWith("/api/product-versions/8/test-groups?"))
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              items: [
+                {
+                  id: 88,
+                  product_version_id: 8,
+                  name: "指定回归组",
+                  description: "",
+                  hidden: false,
+                  source_test_case_count: 0,
+                  automation_test_case_count: 0,
+                  data_package_assignment_count: 0,
+                  created_at: "",
+                  updated_at: "",
+                },
+              ],
+              page: 1,
+              page_size: 100,
+              total: 1,
+            }),
+          ),
+        );
+      if (
+        url === "/api/fact-reports/20/intelligent-regression/apply-test-group"
+      )
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              project_id: 1,
+              main_report_id: 20,
+              test_group_id: 88,
+              test_group_name: "指定回归组",
+              target_product_version_id: 8,
+              target_product_version: "EVT2",
+              automation_action: "defer",
+              manual_results: [
+                {
+                  kind: "new",
+                  id: 1,
+                  status: "applied",
+                  target_product_version_id: 8,
+                  target_product_version: "EVT2",
+                  source_test_case_id: 301,
+                  case_number: "REG-000301",
+                  applied_at: "2026-12-01T09:00:00Z",
+                  source_record_created: true,
+                  next_step: "",
+                  message: "已加入测试组",
+                  test_group_status: "added",
+                },
+              ],
+              automation_results: [],
+              deferred_automation: [{ kind: "new", id: 2 }],
+            }),
+          ),
+        );
+      return Promise.resolve(new Response("{}", { status: 404 }));
+    }),
+  );
+
+  render(<V030RegressionResult result={result()} />);
+  fireEvent.click(checkbox("录像启动"));
+  fireEvent.click(checkbox("录像完整性"));
+  fireEvent.click(screen.getByRole("button", { name: "加入指定测试组" }));
+  const dialog = await screen.findByRole("dialog", { name: "加入指定测试组" });
+  fireEvent.change(
+    within(dialog).getByRole("combobox", { name: "目标测试组" }),
+    {
+      target: { value: "88" },
+    },
+  );
+  fireEvent.click(
+    within(dialog).getByRole("radio", {
+      name: /暂不加入自动化（不创建自动化资产，仅处理人工建议）/,
+    }),
+  );
+  fireEvent.click(
+    within(dialog).getByRole("button", { name: "确认应用到测试组" }),
+  );
+
+  await waitFor(() =>
+    expect(screen.getByText(/1 条自动化建议已暂缓且未创建资产/)).toBeTruthy(),
+  );
+  expect(checkbox("录像启动").disabled).toBe(true);
+  expect(checkbox("录像完整性").checked).toBe(true);
+  expect(checkbox("录像完整性").disabled).toBe(false);
+  const applyCall = calls.find(
+    (item) =>
+      item.url ===
+      "/api/fact-reports/20/intelligent-regression/apply-test-group",
+  );
+  expect(JSON.parse(applyCall?.body ?? "{}")).toEqual({
+    test_group_id: 88,
+    manual_items: [{ kind: "new", id: 1 }],
+    automation_items: [{ kind: "new", id: 2 }],
+    automation_action: "defer",
+  });
+});

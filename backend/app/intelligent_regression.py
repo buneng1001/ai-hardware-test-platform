@@ -201,6 +201,25 @@ class RegressionAutomationApplyCommand(StrictModel):
         return self
 
 
+class RegressionTestGroupApplyCommand(StrictModel):
+    test_group_id: int = Field(gt=0)
+    software_version: str | None = Field(default=None, max_length=120)
+    manual_items: list[RegressionManualApplyItem] = Field(default_factory=list, max_length=100)
+    automation_items: list[RegressionManualApplyItem] = Field(default_factory=list, max_length=100)
+    automation_action: Literal["add", "defer"] = "defer"
+
+    @model_validator(mode="after")
+    def validate_selection(self):
+        if not self.manual_items and not self.automation_items:
+            raise ValueError("至少选择一条人工或自动化回归建议")
+        keys = [(item.kind, item.id) for item in [*self.manual_items, *self.automation_items]]
+        if len(keys) != len(set(keys)):
+            raise ValueError("同一条回归建议不能在一次请求中重复提交")
+        if self.automation_action == "add" and not self.automation_items:
+            raise ValueError("没有选择自动化建议，无需授权加入")
+        return self
+
+
 class RegressionCandidate(Candidate):
     id: int
     risk_level: Literal["high", "medium", "low"] | None = None
@@ -3198,6 +3217,190 @@ def apply_automation_regression_to_automation_cases(report_id: int, command: Reg
         "target_product_version_id": command.target_product_version_id,
         "target_product_version": target_version,
         "results": results,
+    }
+
+
+@router.post(REPORT_ROUTE + "/apply-test-group")
+def apply_regression_to_test_group(report_id: int, command: RegressionTestGroupApplyCommand) -> dict:
+    """Apply mixed regression recommendations to one existing, project-owned test group."""
+    with open_database() as connection:
+        project_id = _report_project(connection, report_id)
+        current = _current_row(connection, project_id)
+        if current is None:
+            raise HTTPException(409, "当前项目没有可应用的智能回归建议")
+        result = RegressionResult.model_validate_json(current["payload"])
+        if result.generation_status != "complete_ai" or result.schema_version != 3:
+            raise HTTPException(409, "当前智能回归结果不完整，不能应用")
+        if result.main_report_id != report_id:
+            raise HTTPException(409, "当前智能回归建议已由其他报告替换，请刷新后重试")
+        group = connection.execute(
+            """SELECT groups.id, groups.name, groups.product_version_id,
+                      versions.version, versions.project_id
+               FROM test_groups groups
+               JOIN product_versions versions ON versions.id = groups.product_version_id
+               WHERE groups.id = ?""",
+            (command.test_group_id,),
+        ).fetchone()
+        if group is None:
+            raise HTTPException(404, "目标测试组不存在")
+        if group["project_id"] != project_id:
+            raise HTTPException(422, "目标测试组必须属于当前智能回归建议所在项目")
+
+        target_version_id = int(group["product_version_id"])
+        target_version = str(group["version"])
+        software_version = (command.software_version or "").strip() or target_version
+        manual_prepared = []
+        automation_prepared = []
+        for item in command.manual_items:
+            recommendation, values = _manual_application_target(result, item)
+            values["software_version"] = software_version
+            manual_prepared.append((item, recommendation, values))
+        for item in command.automation_items:
+            recommendation, values = _automation_application_target(result, item)
+            values["software_version"] = software_version
+            automation_prepared.append((item, recommendation, values))
+
+        # Reject a previously applied recommendation bound to another version/group before
+        # any item in this mixed request is written.
+        for table, items in (
+            ("regression_manual_applications", command.manual_items),
+            ("regression_automation_applications", command.automation_items),
+        ):
+            for item in items:
+                previous = connection.execute(
+                    f"""SELECT target_product_version_id, target_test_group_id
+                        FROM {table} WHERE project_id = ? AND invocation_id = ?
+                          AND recommendation_kind = ? AND recommendation_id = ?""",
+                    (project_id, result.invocation_id, item.kind, item.id),
+                ).fetchone()
+                if previous is None:
+                    continue
+                if previous["target_product_version_id"] != target_version_id:
+                    raise HTTPException(409, "该建议此前已应用到其他产品版本，不能重复创建到当前测试组")
+                if previous["target_test_group_id"] not in (None, command.test_group_id):
+                    raise HTTPException(409, "该建议已授权加入其他测试组；请勿静默变更原授权目标")
+
+        invocation_id = result.invocation_id
+        main_report_id = result.main_report_id
+
+    manual_results = []
+    for item, recommendation, values in manual_prepared:
+        applied = _apply_one_manual_recommendation(
+            project_id=project_id,
+            invocation_id=invocation_id,
+            main_report_id=main_report_id,
+            target_version_id=target_version_id,
+            target_version=target_version,
+            item=item,
+            recommendation=recommendation,
+            values=values,
+        )
+        if applied["status"] != "failed":
+            timestamp = datetime.now(UTC).isoformat()
+            with open_database() as connection:
+                connection.execute("BEGIN IMMEDIATE")
+                mapping = connection.execute(
+                    """SELECT id, target_product_version_id, target_test_group_id, source_test_case_id
+                       FROM regression_manual_applications
+                       WHERE project_id = ? AND invocation_id = ?
+                         AND recommendation_kind = ? AND recommendation_id = ?""",
+                    (project_id, invocation_id, item.kind, item.id),
+                ).fetchone()
+                if mapping is None or mapping["target_product_version_id"] != target_version_id:
+                    raise HTTPException(409, "人工回归资产与目标测试组版本不一致，未加入测试组")
+                if mapping["target_test_group_id"] not in (None, command.test_group_id):
+                    raise HTTPException(409, "人工回归建议已绑定其他测试组")
+                source = connection.execute(
+                    "SELECT product_version_id FROM source_test_cases WHERE id = ?",
+                    (mapping["source_test_case_id"],),
+                ).fetchone()
+                if source is None or source["product_version_id"] != target_version_id:
+                    raise HTTPException(409, "人工来源用例不属于目标测试组产品版本")
+                connection.execute(
+                    "UPDATE regression_manual_applications SET target_test_group_id = ? WHERE id = ?",
+                    (command.test_group_id, mapping["id"]),
+                )
+                position = connection.execute(
+                    "SELECT COALESCE(MAX(position), 0) + 1 FROM test_group_source_cases WHERE test_group_id = ?",
+                    (command.test_group_id,),
+                ).fetchone()[0]
+                inserted = connection.execute(
+                    "INSERT OR IGNORE INTO test_group_source_cases "
+                    "(test_group_id, source_test_case_id, position) VALUES (?, ?, ?)",
+                    (command.test_group_id, mapping["source_test_case_id"], position),
+                ).rowcount
+                connection.execute(
+                    "UPDATE test_groups SET updated_at = ? WHERE id = ?",
+                    (timestamp, command.test_group_id),
+                )
+                connection.execute("UPDATE projects SET updated_at = ? WHERE id = ?", (timestamp, project_id))
+            applied["test_group_status"] = "added" if inserted else "already_in_group"
+        manual_results.append(applied)
+
+    automation_results = []
+    deferred_automation = []
+    if command.automation_action == "defer":
+        deferred_automation = [item.model_dump(mode="json") for item in command.automation_items]
+    else:
+        from app.regression_test_group import add_authorized_automation_to_group
+
+        for item, recommendation, values in automation_prepared:
+            applied = _apply_one_automation_recommendation(
+                project_id=project_id,
+                invocation_id=invocation_id,
+                main_report_id=main_report_id,
+                target_version_id=target_version_id,
+                target_version=target_version,
+                item=item,
+                recommendation=recommendation,
+                values=values,
+            )
+            if applied["status"] != "failed":
+                timestamp = datetime.now(UTC).isoformat()
+                with open_database() as connection:
+                    connection.execute("BEGIN IMMEDIATE")
+                    mapping = connection.execute(
+                        """SELECT id, target_product_version_id, target_test_group_id,
+                                  source_test_case_id, automation_test_case_id
+                           FROM regression_automation_applications
+                           WHERE project_id = ? AND invocation_id = ?
+                             AND recommendation_kind = ? AND recommendation_id = ?""",
+                        (project_id, invocation_id, item.kind, item.id),
+                    ).fetchone()
+                    if mapping is None or mapping["target_product_version_id"] != target_version_id:
+                        raise HTTPException(409, "自动化回归资产与目标测试组版本不一致，未加入测试组")
+                    if mapping["target_test_group_id"] not in (None, command.test_group_id):
+                        raise HTTPException(409, "自动化回归建议已绑定其他测试组")
+                    connection.execute(
+                        "UPDATE regression_automation_applications SET target_test_group_id = ? WHERE id = ?",
+                        (command.test_group_id, mapping["id"]),
+                    )
+                    added = add_authorized_automation_to_group(
+                        connection,
+                        application_id=mapping["id"],
+                        test_group_id=command.test_group_id,
+                        automation_test_case_id=mapping["automation_test_case_id"],
+                    )
+                    if added:
+                        connection.execute(
+                            "UPDATE test_groups SET updated_at = ? WHERE id = ?",
+                            (timestamp, command.test_group_id),
+                        )
+                        connection.execute("UPDATE projects SET updated_at = ? WHERE id = ?", (timestamp, project_id))
+                applied["test_group_status"] = "added" if added else "pending_validation"
+            automation_results.append(applied)
+
+    return {
+        "project_id": project_id,
+        "main_report_id": report_id,
+        "test_group_id": command.test_group_id,
+        "test_group_name": group["name"],
+        "target_product_version_id": target_version_id,
+        "target_product_version": target_version,
+        "automation_action": command.automation_action,
+        "manual_results": manual_results,
+        "automation_results": automation_results,
+        "deferred_automation": deferred_automation,
     }
 
 
