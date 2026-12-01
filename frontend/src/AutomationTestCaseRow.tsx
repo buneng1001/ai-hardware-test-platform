@@ -90,7 +90,18 @@ export function AutomationTestCaseRow({
               ? "人工新增"
               : "低可信度候选"}
         </span>
-        <span>{item.validation_status === "passed" ? "已校验" : "未校验"}</span>
+        <span>
+          {item.manual_review_status === "confirmed"
+            ? "人工已确认"
+            : "待人工确认"}
+        </span>
+        <span>
+          {item.validation_status === "passed"
+            ? "技术校验通过"
+            : item.validation_status === "failed"
+              ? "技术校验失败"
+              : "未进行技术校验"}
+        </span>
         <small>{item.review_note}</small>
       </header>
       <div className="automation-case-editor">
@@ -121,6 +132,14 @@ export function AutomationTestCaseRow({
         </label>
       </div>
       {item.validation_message && <p role="alert">{item.validation_message}</p>}
+      {item.manual_reviewed_at && (
+        <small>
+          人工确认时间：{item.manual_reviewed_at} · 来源：
+          {item.manual_review_source === "intelligent_regression_apply"
+            ? "智能回归建议应用"
+            : item.manual_review_source || "人工"}
+        </small>
+      )}
       <div className="workspace-actions">
         <button
           type="button"

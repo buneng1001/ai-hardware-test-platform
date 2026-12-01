@@ -16,6 +16,9 @@ class AutomationTestCase(BaseModel):
     conversion_status: Literal["candidate", "failed", "manual"]
     confidence: Literal["low"]
     review_note: str
+    manual_review_status: Literal["pending", "confirmed"] = "pending"
+    manual_reviewed_at: str | None = None
+    manual_review_source: str = ""
     validation_status: Literal["unvalidated", "passed", "failed"]
     validation_message: str
     feedback_input: str

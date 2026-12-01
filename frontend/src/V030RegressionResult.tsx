@@ -8,6 +8,7 @@ import {
 } from "react";
 import { REGRESSION_OVERVIEW_EXPAND_EVENT } from "./V020PrototypeShared";
 import {
+  applyAutomationRegression,
   applyManualRegression,
   getFactReport,
   type RegressionApplicationFailure,
@@ -177,6 +178,7 @@ export function V030RegressionResult({ result }: { result: RegressionResult }) {
     Record<string, RegressionApplicationFailure | null>
   >({});
   const [applyDialogOpen, setApplyDialogOpen] = useState(false);
+
   const [applyVersions, setApplyVersions] = useState<ProductVersion[]>([]);
   const [applyVersionsLoading, setApplyVersionsLoading] = useState(false);
   const [applyVersionsError, setApplyVersionsError] = useState("");
@@ -282,9 +284,11 @@ export function V030RegressionResult({ result }: { result: RegressionResult }) {
   const selectedManualRows = selectedRows.filter(
     (item) => item.caseType === "manual" && item.completionStatus === "ready",
   );
-  const selectedAutomationCount = selectedRows.filter(
-    (item) => item.caseType === "automation",
-  ).length;
+  const selectedAutomationRows = selectedRows.filter(
+    (item) =>
+      item.caseType === "automation" && item.completionStatus === "ready",
+  );
+
   const pageCount = Math.max(1, Math.ceil(matched.length / PAGE_SIZE));
   const currentPage = Math.min(page, pageCount);
   const visibleRows = matched.slice(
@@ -402,7 +406,7 @@ export function V030RegressionResult({ result }: { result: RegressionResult }) {
   };
 
   const openApplyDialog = async () => {
-    if (!selectedManualRows.length) return;
+    if (!selectedManualRows.length && !selectedAutomationRows.length) return;
     setApplyDialogOpen(true);
     setApplyVersionsLoading(true);
     setApplyVersionsError("");
@@ -427,31 +431,55 @@ export function V030RegressionResult({ result }: { result: RegressionResult }) {
   };
 
   const confirmApply = async () => {
-    if (!applyTargetVersionId || !selectedManualRows.length || applyBusy)
-      return;
+    const rowsToApply = [...selectedManualRows, ...selectedAutomationRows];
+    if (!applyTargetVersionId || !rowsToApply.length || applyBusy) return;
     setApplyBusy(true);
     setApplyError("");
     setApplyMessage("");
+    const responseResults: Awaited<
+      ReturnType<typeof applyManualRegression>
+    >["results"] = [];
+    const requestErrors: string[] = [];
+    const commandFor = (items: RegressionRow[]) => ({
+      target_product_version_id: Number(applyTargetVersionId),
+      software_version: applySoftwareVersion.trim(),
+      items: items.map((item) => ({
+        kind: item.objectType,
+        id: item.id,
+      })),
+    });
+    const applyBatch = async (
+      apply: typeof applyManualRegression,
+      items: RegressionRow[],
+      label: string,
+    ) => {
+      if (!items.length) return;
+      try {
+        const response = await apply(result.main_report_id, commandFor(items));
+        responseResults.push(...response.results);
+      } catch (error) {
+        requestErrors.push(
+          `${label}建议应用请求失败：${error instanceof Error ? error.message : "请检查网络后重试"}`,
+        );
+      }
+    };
+
     try {
-      const response = await applyManualRegression(result.main_report_id, {
-        target_product_version_id: Number(applyTargetVersionId),
-        software_version: applySoftwareVersion.trim(),
-        items: selectedManualRows.map((item) => ({
-          kind: item.objectType,
-          id: item.id,
-        })),
-      });
+      await applyBatch(applyManualRegression, selectedManualRows, "人工");
+      await applyBatch(
+        applyAutomationRegression,
+        selectedAutomationRows,
+        "自动化",
+      );
+
       const keysByIdentity = new Map(
-        selectedManualRows.map((item) => [
-          item.objectType + ":" + item.id,
-          item.key,
-        ]),
+        rowsToApply.map((item) => [item.objectType + ":" + item.id, item.key]),
       );
       const nextApplications: Record<string, RegressionApplicationSummary> = {};
       const completedKeys = new Set<string>();
       setApplicationFailureByKey((previous) => {
         const next = { ...previous };
-        for (const item of response.results) {
+        for (const item of responseResults) {
           const key = keysByIdentity.get(item.kind + ":" + item.id);
           if (!key) continue;
           if (item.status === "failed") {
@@ -464,6 +492,7 @@ export function V030RegressionResult({ result }: { result: RegressionResult }) {
               message: item.message,
               source_record_created: item.source_record_created,
               next_step: item.next_step,
+              automation_record_created: item.automation_record_created,
               failed_at: item.failed_at ?? "",
             };
           } else {
@@ -472,7 +501,7 @@ export function V030RegressionResult({ result }: { result: RegressionResult }) {
         }
         return next;
       });
-      for (const item of response.results) {
+      for (const item of responseResults) {
         const key = keysByIdentity.get(item.kind + ":" + item.id);
         if (!key || item.status === "failed") continue;
         nextApplications[key] = {
@@ -481,6 +510,13 @@ export function V030RegressionResult({ result }: { result: RegressionResult }) {
           source_test_case_id: item.source_test_case_id!,
           case_number: item.case_number!,
           applied_at: item.applied_at!,
+          automation_test_case_id: item.automation_test_case_id,
+          automation_case_number: item.automation_case_number,
+          validation_status: item.validation_status,
+          validation_message: item.validation_message ?? "",
+          manual_review_status: item.manual_review_status,
+          manual_reviewed_at: item.manual_reviewed_at,
+          manual_review_source: item.manual_review_source ?? "",
         };
         completedKeys.add(key);
       }
@@ -490,20 +526,25 @@ export function V030RegressionResult({ result }: { result: RegressionResult }) {
         for (const key of completedKeys) next.delete(key);
         return next;
       });
-      const applied = response.results.filter(
+      const applied = responseResults.filter(
         (item) => item.status === "applied",
       ).length;
-      const alreadyApplied = response.results.filter(
+      const alreadyApplied = responseResults.filter(
         (item) => item.status === "already_applied",
       ).length;
-      const failed = response.results.filter(
-        (item) => item.status === "failed",
-      );
+      const failed = responseResults.filter((item) => item.status === "failed");
+      const validationFailed = responseResults.filter(
+        (item) => item.validation_status === "failed",
+      ).length;
+      const summary = `本次新增 ${applied} 条，此前已加入 ${alreadyApplied} 条，应用失败 ${failed.length} 条，技术校验失败 ${validationFailed} 条。`;
       setApplyMessage(
-        `本次新增 ${applied} 条，此前已加入 ${alreadyApplied} 条，失败 ${failed.length} 条。`,
+        requestErrors.length
+          ? `${summary} 另有 ${requestErrors.length} 个应用请求未获得结果。`
+          : summary,
       );
-      if (failed.length) {
-        setApplyError(failed.map((item) => item.message).join("；"));
+      const errors = [...failed.map((item) => item.message), ...requestErrors];
+      if (errors.length) {
+        setApplyError(errors.join("；"));
       } else {
         setApplyDialogOpen(false);
       }
@@ -594,7 +635,7 @@ export function V030RegressionResult({ result }: { result: RegressionResult }) {
           </p>
         </div>
         <p className="prototype-muted">
-          人工回归建议可加入指定版本用例表；自动化建议保留在列表中，待后续应用
+          人工与自动化回归建议分别应用；自动化应用会同时创建来源用例和关联自动化资产，并独立记录人工确认与技术校验结果
         </p>
       </header>
 
@@ -758,22 +799,24 @@ export function V030RegressionResult({ result }: { result: RegressionResult }) {
         <div className="v030-regression-apply-actions">
           <div>
             <strong>
-              可加入用例表的人工建议：{selectedManualRows.length} 条
+              可加入用例表的人工建议：{selectedManualRows.length} 条 ·
+              自动化建议：{selectedAutomationRows.length} 条
             </strong>
             <p>
-              只应用已勾选的人工建议；自动化建议不在本次 T18 范围内。
-              {selectedAutomationCount > 0
-                ? ` 当前另有 ${selectedAutomationCount} 条自动化建议保留，未提交。`
-                : ""}
-              {selectedManualRows.some((item) => Boolean(failureFor(item)))
-                ? ` 当前选择中包含 ${selectedManualRows.filter((item) => Boolean(failureFor(item))).length} 条上次失败的建议，将按所选版本重试。`
+              一次确认即可应用当前勾选的人工与自动化建议；系统按执行方式分流，自动化建议会创建来源用例和关联自动化资产。
+              {selectedManualRows.some((item) => Boolean(failureFor(item))) ||
+              selectedAutomationRows.some((item) => Boolean(failureFor(item)))
+                ? " 当前选择包含上次应用失败的建议，可按原建议重试。"
                 : ""}
             </p>
           </div>
           <button
             type="button"
             className="prototype-primary"
-            disabled={!selectedManualRows.length || applyBusy}
+            disabled={
+              (!selectedManualRows.length && !selectedAutomationRows.length) ||
+              applyBusy
+            }
             onClick={() => void openApplyDialog()}
           >
             加入用例表
@@ -888,6 +931,51 @@ export function V030RegressionResult({ result }: { result: RegressionResult }) {
                               #{applicationFor(item)?.source_test_case_id}）
                             </small>
                           )}
+                          {applicationFor(item)?.automation_case_number && (
+                            <small className="v030-regression-application-source">
+                              自动化用例：
+                              {applicationFor(item)?.automation_case_number}（ID
+                              #{applicationFor(item)?.automation_test_case_id}）
+                            </small>
+                          )}
+                          {applicationFor(item)?.manual_review_status && (
+                            <small className="v030-regression-application-source">
+                              人工确认：
+                              {applicationFor(item)?.manual_review_status ===
+                              "confirmed"
+                                ? "已确认"
+                                : "待确认"}
+                              {applicationFor(item)?.manual_reviewed_at
+                                ? " · " +
+                                  applicationFor(item)?.manual_reviewed_at
+                                : ""}
+                              {applicationFor(item)?.manual_review_source
+                                ? " · 来源：" +
+                                  (applicationFor(item)
+                                    ?.manual_review_source ===
+                                  "intelligent_regression_apply"
+                                    ? "智能回归建议应用"
+                                    : applicationFor(item)
+                                        ?.manual_review_source)
+                                : ""}
+                            </small>
+                          )}
+                          {applicationFor(item)?.validation_status && (
+                            <small className="v030-regression-application-source">
+                              技术校验：
+                              {applicationFor(item)?.validation_status ===
+                              "passed"
+                                ? "通过"
+                                : applicationFor(item)?.validation_status ===
+                                    "failed"
+                                  ? "失败"
+                                  : "未校验"}
+                              {applicationFor(item)?.validation_message
+                                ? " · " +
+                                  applicationFor(item)?.validation_message
+                                : ""}
+                            </small>
+                          )}
                           {failureFor(item) && (
                             <small className="v030-regression-application-failed">
                               加入失败 · {failureFor(item)?.failure_stage}
@@ -989,6 +1077,60 @@ export function V030RegressionResult({ result }: { result: RegressionResult }) {
                                     ）
                                   </span>
                                 )}
+                                {applicationFor(item)
+                                  ?.automation_case_number && (
+                                  <span>
+                                    新建自动化用例：
+                                    {
+                                      applicationFor(item)
+                                        ?.automation_case_number
+                                    }
+                                    （ID #
+                                    {
+                                      applicationFor(item)
+                                        ?.automation_test_case_id
+                                    }
+                                    ）
+                                  </span>
+                                )}
+                                {applicationFor(item)?.manual_review_status && (
+                                  <span>
+                                    人工确认：
+                                    {applicationFor(item)
+                                      ?.manual_review_status === "confirmed"
+                                      ? "已确认"
+                                      : "待确认"}
+                                    {applicationFor(item)?.manual_reviewed_at
+                                      ? " · " +
+                                        applicationFor(item)?.manual_reviewed_at
+                                      : ""}
+                                    {applicationFor(item)?.manual_review_source
+                                      ? " · 来源：" +
+                                        (applicationFor(item)
+                                          ?.manual_review_source ===
+                                        "intelligent_regression_apply"
+                                          ? "智能回归建议应用"
+                                          : applicationFor(item)
+                                              ?.manual_review_source)
+                                      : ""}
+                                  </span>
+                                )}
+                                {applicationFor(item)?.validation_status && (
+                                  <span>
+                                    技术校验：
+                                    {applicationFor(item)?.validation_status ===
+                                    "passed"
+                                      ? "通过"
+                                      : applicationFor(item)
+                                            ?.validation_status === "failed"
+                                        ? "失败"
+                                        : "未校验"}
+                                    {applicationFor(item)?.validation_message
+                                      ? " · " +
+                                        applicationFor(item)?.validation_message
+                                      : ""}
+                                  </span>
+                                )}
                                 {failureFor(item) && (
                                   <>
                                     <span>
@@ -1001,6 +1143,17 @@ export function V030RegressionResult({ result }: { result: RegressionResult }) {
                                         ? "是"
                                         : "否"}
                                     </span>
+                                    {failureFor(item)
+                                      ?.automation_record_created !==
+                                      undefined && (
+                                      <span>
+                                        是否创建自动化资产：
+                                        {failureFor(item)
+                                          ?.automation_record_created
+                                          ? "是"
+                                          : "否"}
+                                      </span>
+                                    )}
                                     <span>
                                       失败原因：{failureFor(item)?.message}
                                     </span>
@@ -1083,12 +1236,12 @@ export function V030RegressionResult({ result }: { result: RegressionResult }) {
             className="v030-regression-apply-dialog"
             role="dialog"
             aria-modal="true"
-            aria-label="加入人工回归用例"
+            aria-label="加入回归用例"
           >
             <header>
               <div>
                 <h4>加入用例表</h4>
-                <p>将已勾选的人工回归建议新增到指定产品版本</p>
+                <p>将已勾选的人工与自动化回归建议新增到指定产品版本</p>
               </div>
               <button
                 type="button"
@@ -1101,15 +1254,10 @@ export function V030RegressionResult({ result }: { result: RegressionResult }) {
             </header>
             <div className="v030-regression-apply-body">
               <p>
-                本次将新增或重试 {selectedManualRows.length} 条人工回归用例。
+                本次将新增或重试 {selectedManualRows.length} 条人工建议、
+                {selectedAutomationRows.length} 条自动化建议。
                 不覆盖或关联目标版本中的旧用例。
               </p>
-              {selectedAutomationCount > 0 && (
-                <p className="prototype-muted">
-                  另有 {selectedAutomationCount}{" "}
-                  条自动化建议未纳入本次操作，仍保留在回归建议中。
-                </p>
-              )}
               <label>
                 目标产品版本
                 <select
@@ -1156,7 +1304,9 @@ export function V030RegressionResult({ result }: { result: RegressionResult }) {
               )}
               {applyVersionsError && <p role="alert">{applyVersionsError}</p>}
               {applyError && <p role="alert">{applyError}</p>}
-              {selectedManualRows.some((item) => Boolean(failureFor(item))) && (
+              {[...selectedManualRows, ...selectedAutomationRows].some((item) =>
+                Boolean(failureFor(item)),
+              ) && (
                 <p className="v030-regression-apply-error">
                   已失败记录会按单条事务重试；失败项不会显示为已加入。
                 </p>
@@ -1176,7 +1326,8 @@ export function V030RegressionResult({ result }: { result: RegressionResult }) {
                 className="prototype-primary"
                 disabled={
                   !applyTargetVersionId ||
-                  !selectedManualRows.length ||
+                  (!selectedManualRows.length &&
+                    !selectedAutomationRows.length) ||
                   applyVersionsLoading ||
                   Boolean(applyVersionsError) ||
                   applyBusy

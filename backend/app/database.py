@@ -4,7 +4,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
-LATEST_SCHEMA_VERSION = 44
+LATEST_SCHEMA_VERSION = 45
 
 
 def migrate_database(connection: sqlite3.Connection) -> None:
@@ -1180,6 +1180,56 @@ def migrate_database(connection: sqlite3.Connection) -> None:
             """
         )
         current_version = 44
+
+    if current_version < 45:
+        # T19: keep explicit human confirmation separate from deterministic validation,
+        # and trace each automation regression recommendation to both newly created assets.
+        automation_columns = {
+            row[1] for row in connection.execute("PRAGMA table_info(automation_test_cases)").fetchall()
+        }
+        # Some legacy migration fixtures intentionally keep a minimal placeholder table;
+        # only extend the real automation-asset schema.
+        if {"id", "product_version_id", "source_test_case_id"} <= automation_columns:
+            if "manual_review_status" not in automation_columns:
+                connection.execute(
+                    "ALTER TABLE automation_test_cases ADD COLUMN manual_review_status "
+                    "TEXT NOT NULL DEFAULT 'pending' CHECK (manual_review_status IN ('pending', 'confirmed'))"
+                )
+            if "manual_reviewed_at" not in automation_columns:
+                connection.execute("ALTER TABLE automation_test_cases ADD COLUMN manual_reviewed_at TEXT")
+            if "manual_review_source" not in automation_columns:
+                connection.execute(
+                    "ALTER TABLE automation_test_cases ADD COLUMN manual_review_source TEXT NOT NULL DEFAULT ''"
+                )
+        connection.executescript(
+            """
+            CREATE TABLE IF NOT EXISTS regression_automation_applications (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                project_id INTEGER NOT NULL,
+                invocation_id TEXT NOT NULL,
+                main_report_id INTEGER NOT NULL,
+                recommendation_kind TEXT NOT NULL CHECK (recommendation_kind IN ('existing', 'new')),
+                recommendation_id INTEGER NOT NULL,
+                target_product_version_id INTEGER NOT NULL,
+                source_test_case_id INTEGER NOT NULL UNIQUE,
+                automation_test_case_id INTEGER NOT NULL UNIQUE,
+                source_case_number TEXT NOT NULL DEFAULT '',
+                automation_case_number TEXT NOT NULL DEFAULT '',
+                recommendation_snapshot TEXT NOT NULL,
+                applied_at TEXT NOT NULL,
+                FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE,
+                FOREIGN KEY (target_product_version_id) REFERENCES product_versions(id) ON DELETE CASCADE,
+                FOREIGN KEY (source_test_case_id) REFERENCES source_test_cases(id) ON DELETE CASCADE,
+                FOREIGN KEY (automation_test_case_id) REFERENCES automation_test_cases(id) ON DELETE CASCADE,
+                UNIQUE (project_id, invocation_id, recommendation_kind, recommendation_id)
+            );
+            CREATE INDEX IF NOT EXISTS idx_regression_automation_applications_invocation
+                ON regression_automation_applications(invocation_id);
+            INSERT OR IGNORE INTO schema_migrations (version) VALUES (45);
+            PRAGMA user_version = 45;
+            """
+        )
+        current_version = 45
 
 
 def get_data_dir() -> Path:

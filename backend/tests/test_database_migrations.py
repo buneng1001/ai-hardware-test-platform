@@ -274,3 +274,62 @@ def test_regression_manual_application_migration_creates_idempotent_trace_table(
     } <= columns
     assert "idx_regression_manual_applications_invocation" in indexes
     assert {row[2] for row in foreign_keys} == {"projects", "product_versions", "source_test_cases"}
+
+
+def test_t19_automation_application_migration_adds_separate_review_fields_and_asset_mapping(tmp_path, monkeypatch):
+    monkeypatch.setenv("APP_DATA_DIR", str(tmp_path))
+    with open_database() as connection:
+        automation_columns = {
+            row[1]: row for row in connection.execute("PRAGMA table_info(automation_test_cases)").fetchall()
+        }
+        application_columns = {
+            row[1] for row in connection.execute("PRAGMA table_info(regression_automation_applications)").fetchall()
+        }
+        indexes = connection.execute("PRAGMA index_list(regression_automation_applications)").fetchall()
+        foreign_keys = connection.execute("PRAGMA foreign_key_list(regression_automation_applications)").fetchall()
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == LATEST_SCHEMA_VERSION
+        assert LATEST_SCHEMA_VERSION == 45
+
+    assert {
+        "manual_review_status",
+        "manual_reviewed_at",
+        "manual_review_source",
+    } <= set(automation_columns)
+    assert automation_columns["manual_review_status"][4] == "'pending'"
+    assert automation_columns["manual_review_source"][4] == "''"
+    assert {
+        "project_id",
+        "invocation_id",
+        "main_report_id",
+        "recommendation_kind",
+        "recommendation_id",
+        "target_product_version_id",
+        "source_test_case_id",
+        "automation_test_case_id",
+        "source_case_number",
+        "automation_case_number",
+        "recommendation_snapshot",
+        "applied_at",
+    } <= application_columns
+    assert "idx_regression_automation_applications_invocation" in {row[1] for row in indexes}
+    assert {row[2] for row in foreign_keys} == {
+        "projects",
+        "product_versions",
+        "source_test_cases",
+        "automation_test_cases",
+    }
+
+    unique_index_columns = set()
+    with open_database() as connection:
+        for index in connection.execute("PRAGMA index_list(regression_automation_applications)").fetchall():
+            if index[2]:
+                columns = tuple(row[2] for row in connection.execute(f"PRAGMA index_info({index[1]})").fetchall())
+                unique_index_columns.add(columns)
+    assert (
+        "project_id",
+        "invocation_id",
+        "recommendation_kind",
+        "recommendation_id",
+    ) in unique_index_columns
+    assert ("source_test_case_id",) in unique_index_columns
+    assert ("automation_test_case_id",) in unique_index_columns
