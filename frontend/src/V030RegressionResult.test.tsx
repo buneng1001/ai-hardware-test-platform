@@ -462,6 +462,7 @@ test("T18 requires an explicit target version and applies only selected manual s
   const dialog = await screen.findByRole("dialog", {
     name: "加入人工回归用例",
   });
+  expect(within(dialog).queryByLabelText(/软件版本/)).toBeNull();
   const targetVersion = within(dialog).getByRole("combobox", {
     name: "目标产品版本",
   }) as HTMLSelectElement;

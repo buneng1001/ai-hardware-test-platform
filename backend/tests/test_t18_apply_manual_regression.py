@@ -163,6 +163,15 @@ def test_t18_applies_only_selected_manual_suggestions_to_explicit_target_version
     assert all(item["import_record_id"] is None for item in created)
     assert all(item["case_type"] == "manual" for item in created)
     assert all(item["test_type"] == "回归测试" for item in created)
+    with open_database() as connection:
+        persisted_versions = connection.execute(
+            "SELECT id, product_version_id, software_version FROM source_test_cases WHERE id IN (?, ?)",
+            tuple(item["id"] for item in created),
+        ).fetchall()
+    assert len(persisted_versions) == len(created)
+    assert all(row["product_version_id"] == target_version_id for row in persisted_versions)
+    # T18 currently manages product-version ownership only; independent software version is deferred.
+    assert all(row["software_version"] == "" for row in persisted_versions)
     assert all(item["priority"] == "高" for item in created)
     assert all(item["case_number"].startswith("REG-") for item in created)
     assert all(item["title"] == "录像文件完整性" for item in created)
