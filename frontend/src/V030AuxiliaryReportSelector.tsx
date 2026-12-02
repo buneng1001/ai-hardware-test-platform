@@ -22,6 +22,35 @@ import {
   type RegressionAuxiliaryReportOption,
 } from "./factReportsApi";
 
+// Mirror the minimum fact-snapshot admission contract. The backend remains authoritative.
+function validMainSnapshot(snapshot: FactReport["snapshot"] | undefined) {
+  if (!snapshot || typeof snapshot !== "object") return false;
+  const object = (value: unknown): value is Record<string, unknown> =>
+    value !== null && typeof value === "object" && !Array.isArray(value);
+  if (
+    !object(snapshot.basic_information) ||
+    !object(snapshot.scope_overview) ||
+    !object(snapshot.pass_rate) ||
+    !object(snapshot.stage_progress) ||
+    !object(snapshot.issues) ||
+    !Array.isArray(snapshot.module_summary) ||
+    !Array.isArray(snapshot.modules) ||
+    !object(snapshot.pass_rate.overall) ||
+    !object(snapshot.scope_overview.counts)
+  )
+    return false;
+  const total = snapshot.pass_rate.overall.total;
+  return (
+    Number.isInteger(total) &&
+    (total > 0 ||
+      (Array.isArray(snapshot.historical_reports) &&
+        snapshot.historical_reports.length > 0 &&
+        snapshot.historical_reports.every(
+          (item) => item && Number.isInteger(item.report_id),
+        )))
+  );
+}
+
 function label(item: RegressionAuxiliaryReportOption) {
   return `${item.product_version} · ${item.test_group} · #${item.id}`;
 }
@@ -200,12 +229,16 @@ export function V030AuxiliaryReportSelector({
     activeCall?.operation_type === "intelligent_regression" &&
     (activeCall.resource_id === reportId ||
       (projectId !== null && activeCall.project_id === projectId));
+  const invalidMain =
+    mainReport != null && !validMainSnapshot(mainReport.snapshot);
   const reason =
     reportId === null
       ? "请先生成最终测试报告"
       : analysisStatus !== "completed"
         ? "请先完成报告 AI 总体分析"
-        : gate;
+        : invalidMain
+          ? "主报告缺少完整有效事实快照，请重新生成最终报告"
+          : gate;
   const execute = async (ids: number[], force: boolean, resume = false) => {
     if (reportId === null || lock.current || !mounted.current) return;
     lock.current = true;
@@ -281,6 +314,7 @@ export function V030AuxiliaryReportSelector({
     if (
       reportId === null ||
       analysisStatus !== "completed" ||
+      invalidMain ||
       checking ||
       restarting ||
       (reason && !ownCall)
@@ -622,6 +656,7 @@ export function V030AuxiliaryReportSelector({
               disabled={
                 reportId === null ||
                 analysisStatus !== "completed" ||
+                invalidMain ||
                 (Boolean(reason) && !ownCall) ||
                 (running && !ownCall) ||
                 checking ||

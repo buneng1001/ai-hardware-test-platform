@@ -1,7 +1,7 @@
 # 24 — 完整 Mock、迁移和 V0.2.0 回归保护验收
 
 **Ticket ID:** V030-T24
-**Status:** implemented-awaiting-user-acceptance（验收证据机制已实施，部分规格项仍待补测）
+**Status:** implemented-local-acceptance-passed（T24 Mock 验收已通过，待补充分支 CI 与合并）
 **Priority:** P0
 **Spec items:** 01–08、10、11（09 保护）
 **Spec chapters:** 最终审计 §2–3、§6；各详细 Spec 验收矩阵
@@ -73,3 +73,11 @@ backend/tests/、frontend/src/*.test.tsx、现有 CI/安全检查脚本与验收
 - R08-19、R10-11 属于 T25 双设备人工验收，仍标记 SKIP，不计入 T24 准入。
 - 已发现 G05 规格与现行测试契约不一致：旧有效建议存在且增量模型输出无效时，test_failed_save_keeps_current_and_invalid_ai_falls_back_to_inherited_result 当前断言继承兜底结果替换旧结果；规格要求保留旧有效结果。涉及 A30、R08-08、R08-16、R08-20，待明确产品口径，不擅自修改行为或标记 PASS。
 - 验收器新增 --require-t24-complete 严格准入模式，T24 未闭环时非零退出；常规 CI 仍生成真实证据，不将跳过视为通过。
+
+
+## 2026-12-02 最终补充验收：方案 A
+
+- 用户确认已有有效建议时，必要增量 AI 失败必须保留旧建议及正式资产；仅完整成功的新结果才替换。同步修订 08 Spec §8.9.7。无旧有效建议时仍可展示明确标记待确认的继承结果，不发布不完整新用例。旧发布策略的检查点计划不兼容，避免复用曾被视为完成的失败单元。
+- 本机后端全量 374 项通过；另执行 8 项补充测试（含 3 项复测），合并实际 JUnit 后共 379 个不同测试项通过；前端全量 266 通过 / 3 原有跳过。真实 Chrome 独立配置 Mock 浏览器验收通过（刷新、跨项目、返回原项目、准确取消，无重复生成）。Ruff、Prettier、类型检查、生产构建、安全扫描通过。构建仍有 chunk > 500 KB 的既有警告。
+- 严格准入实际结果：132 PASS / 0 FAIL / 2 SKIP，t24_ready=true、t24_open=[]。唯一剩余 R08-19 与 R10-11 是 T25 双设备人工验收，不属于 T24 Mock。CI 新增实际 Chromium JUnit 证据及严格准入，缺少任何 T24 证据均不能通过。
+- 本轮补充分支尚未合并，CI 仍需在 GitHub 核实；真实模型/双设备属于 T25，不声称 G07 或 V0.3.0 已最终结项。

@@ -21,7 +21,9 @@ def read_results(path):
     for case in ET.parse(path).iter("testcase"):
         name = case.get("name", "")
         classname = case.get("classname", "")
-        if classname.startswith("src/"):
+        if classname == "scripts/t24_browser_smoke.mjs":
+            key = f"{classname}::{name}"
+        elif classname.startswith("src/"):
             key = f"frontend/{classname}::{name}"
         else:
             module = classname.replace(".", "/")
@@ -85,6 +87,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--backend", type=Path, required=True)
     parser.add_argument("--frontend", type=Path, required=True)
+    parser.add_argument("--browser", type=Path, help="JUnit evidence from isolated Chromium smoke")
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--require-t24-complete", action="store_true", help="Reject unresolved T24 acceptance rows.")
     args = parser.parse_args()
@@ -93,6 +96,9 @@ def main():
     results = read_results(args.backend)
     for key, statuses in read_results(args.frontend).items():
         results[key].extend(statuses)
+    if args.browser is not None:
+        for key, statuses in read_results(args.browser).items():
+            results[key].extend(statuses)
     report = build_report(matrix, results)
     args.output.mkdir(parents=True, exist_ok=True)
     (args.output / "matrix.json").write_text(

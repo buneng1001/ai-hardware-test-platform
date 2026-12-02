@@ -222,7 +222,9 @@ def test_cancel_while_model_waits_preserves_old_success_and_global_lock(prepared
     immutable = client.get(f"/api/fact-reports/{report_id}").json()["snapshot"]
 
     with ThreadPoolExecutor(max_workers=1) as executor:
-        pending = executor.submit(lambda: client.post(f"/api/fact-reports/{report_id}/analysis?force=true"))
+        pending = executor.submit(
+            lambda: client.post(f"/api/fact-reports/{report_id}/analysis?force=true&overwrite_previous=true")
+        )
         try:
             assert entered.wait(timeout=15)
             active = client.get("/api/settings/ai/active-invocation").json()["active"]
@@ -280,7 +282,7 @@ def test_t07_failed_rerun_preserves_active_output_and_fact_snapshot(prepared, mo
     monkeypatch.setattr(report_analysis, "get_provider_adapter", lambda _: Adapter())
     first = client.post(f"/api/fact-reports/{report_id}/analysis")
     assert first.status_code == 201 and first.json()["status"] == "completed"
-    rerun = client.post(f"/api/fact-reports/{report_id}/analysis?force=true")
+    rerun = client.post(f"/api/fact-reports/{report_id}/analysis?force=true&overwrite_previous=true")
     assert rerun.status_code == 201 and rerun.json()["status"] == "failed"
     visible = client.get(f"/api/fact-reports/{report_id}").json()
     assert visible["analysis"]["run_id"] == first.json()["run_id"]
@@ -425,4 +427,45 @@ def test_batched_cancel_retains_only_completed_checkpoint(prepared, monkeypatch)
             ).fetchone()[0]
             == 0
         )
+    assert client.get("/api/settings/ai/active-invocation").json()["active"] is None
+
+
+@pytest.mark.parametrize("fault", ["timeout", "truncated", "invalid", "interrupted"])
+def test_t24_explicit_report_overwrite_preserves_previous_on_fault(prepared, monkeypatch, fault):
+    from app.ai_invocation import begin_invocation, recover_interrupted_invocations
+    from app.siliconflow import ModelErrorKind, SiliconFlowError
+
+    client, project_id, _, _, report = prepared
+    enable_ai(client, monkeypatch)
+    report_id = report["id"]
+    url = f"/api/fact-reports/{report_id}/analysis"
+    calls = []
+
+    class Adapter:
+        request_logs = []
+
+        def generate_json(self, **_kwargs):
+            calls.append(True)
+            if len(calls) == 1:
+                return model_output()
+            if fault == "timeout":
+                raise TimeoutError("mock timeout")
+            if fault == "truncated":
+                raise SiliconFlowError(ModelErrorKind.OUTPUT_TRUNCATED, "mock truncated", False)
+            return {"test_directions": [{"title": "incomplete"}]}
+
+    monkeypatch.setattr(report_analysis, "get_provider_adapter", lambda _: Adapter())
+    old = client.post(url)
+    assert old.status_code == 201 and old.json()["status"] == "completed", old.text
+    if fault == "interrupted":
+        begin_invocation(operation_type="report_analysis", project_id=project_id, resource_id=report_id)
+        assert recover_interrupted_invocations() == 1
+        assert len(calls) == 1
+    else:
+        failed = client.post(url + "?force=true&overwrite_previous=true")
+        assert failed.status_code == 201 and failed.json()["status"] == "failed", failed.text
+    visible = client.get(f"/api/fact-reports/{report_id}").json()
+    assert visible["analysis"]["run_id"] == old.json()["run_id"]
+    assert visible["analysis"]["output"] == old.json()["output"]
+    assert visible["snapshot"] == report["snapshot"]
     assert client.get("/api/settings/ai/active-invocation").json()["active"] is None

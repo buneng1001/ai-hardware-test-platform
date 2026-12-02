@@ -678,21 +678,21 @@ def test_incremental_ai_failure_preserves_original_recommendation_and_publishes_
 
     monkeypatch.setattr(regression, "get_provider_adapter", lambda _provider: FailedAdapter())
     result = client.post(endpoint(report) + "?force=true", json={"report_ids": []})
-    assert result.status_code == 200, result.text
-    data = result.json()
+    assert result.status_code == 422, result.text
     assert len(calls) == 1
-    assert data["analysis_mode"] == "incremental_ai"
-    assert data["ai_call_count"] == 1
-    inherited = data["inherited_recommendations"][0]
-    assert inherited["content"] == recommendation["content"]
-    assert inherited["evidence_refs"] == refs
-    assert inherited["status"] == "review_required"
-    assert "增量核验未完成" in inherited["assessment_note"]
-    assert data["candidate_count"] == 0
+    assert "上一份有效建议保持不变" in result.json()["detail"]
     current = client.get(endpoint(report) + "/current")
-    assert current.json()["result"]["invocation_id"] != previous["invocation_id"]
-    assert current.json()["result"]["inherited_recommendations"][0]["content"] == recommendation["content"]
+    assert current.json()["result"] == previous
     assert client.get("/api/settings/ai/active-invocation").json()["active"] is None
+    # No previous valid result: a clearly labelled inherited result is still allowed.
+    with open_database() as connection:
+        connection.execute("DELETE FROM current_regression_recommendations")
+    first_fallback = client.post(endpoint(report), json={"report_ids": []})
+    assert first_fallback.status_code == 200, first_fallback.text
+    fallback = first_fallback.json()
+    assert fallback["candidate_count"] == 0
+    assert fallback["inherited_recommendations"][0]["status"] == "review_required"
+    assert "增量核验未完成" in fallback["inherited_recommendations"][0]["assessment_note"]
 
 
 def test_auxiliary_report_without_ai_can_be_used_for_version_comparison(prepared, monkeypatch):
@@ -816,4 +816,14 @@ def test_resume_reuses_completed_recommendation_checkpoint(prepared, monkeypatch
     assert len(data["inherited_recommendations"]) == 2
     assert len(calls) == calls_before_resume + 1
     assert data["ai_call_count"] == 2
+    assert client.get("/api/settings/ai/active-invocation").json()["active"] is None
+
+
+def test_t24_corrupt_main_snapshot_rejected_without_invocation(prepared, monkeypatch):
+    client, report = ready(prepared, monkeypatch)
+    with open_database() as connection:
+        connection.execute("UPDATE online_reports SET snapshot = '{}' WHERE id = ?", (report["id"],))
+    denied = client.post(endpoint(report), json={"report_ids": []})
+    assert denied.status_code == 422, denied.text
+    assert "缺少完整有效事实快照" in denied.json()["detail"]
     assert client.get("/api/settings/ai/active-invocation").json()["active"] is None

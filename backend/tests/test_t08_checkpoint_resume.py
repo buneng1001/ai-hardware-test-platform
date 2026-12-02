@@ -278,3 +278,30 @@ def test_t24_profile_change_invalidates_old_conversion_checkpoint(client, monkey
     result = client.post(url, json={"mode": "all"})
     assert result.status_code == 201, result.text
     assert adapter.calls == 2
+
+
+def test_t24_cancel_before_first_checkpoint_requires_fresh_start(client, monkeypatch):
+    from app.ai_invocation import get_active_invocation, request_invocation_cancel
+
+    version_id = create_version_with_source_cases(client)
+    url = _conversion_url(version_id)
+
+    class CancelFirst(DecisionAdapter):
+        def generate_json(self, **kwargs):
+            active = get_active_invocation().active
+            assert active is not None
+            response = super().generate_json(**kwargs)
+            request_invocation_cancel(active.invocation_id)
+            return response
+
+    monkeypatch.setattr("app.automation_conversion_ai.get_provider_adapter", lambda _: CancelFirst())
+    cancelled = client.post(url, json={"mode": "all"})
+    assert cancelled.status_code == 409
+    assert get_active_invocation().active is None
+    with open_database() as connection:
+        assert connection.execute("SELECT COUNT(*) FROM ai_batch_units").fetchone()[0] == 0
+    adapter = DecisionAdapter()
+    monkeypatch.setattr("app.automation_conversion_ai.get_provider_adapter", lambda _: adapter)
+    fresh = client.post(url, json={"mode": "all"})
+    assert fresh.status_code == 201, fresh.text
+    assert adapter.calls == 1

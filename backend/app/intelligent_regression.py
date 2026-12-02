@@ -592,7 +592,9 @@ def _regression_plan_metadata(units: list[dict], inputs: dict) -> dict:
     module_names = list(dict.fromkeys(name for unit in units for name in unit["module_names"]))
     return {
         "regression_batch_keys": batch_keys,
-        "regression_plan_fingerprint": _digest({"batch_keys": batch_keys, "prompt_version": PROMPT_VERSION}),
+        "regression_plan_fingerprint": _digest(
+            {"batch_keys": batch_keys, "prompt_version": PROMPT_VERSION, "publication_policy": "preserve-current-v1"}
+        ),
         "regression_module_names": module_names,
         "regression_batch_count": len(batch_keys),
         "total_modules": len(module_names),
@@ -1874,6 +1876,7 @@ def _process_recommendation_unit(
     request_json,
     *,
     is_mock: bool,
+    preserve_current: bool = False,
 ) -> dict:
     main_id = inputs["main"]["report_id"]
     main_catalog = catalogs.get(main_id, {})
@@ -1946,6 +1949,8 @@ def _process_recommendation_unit(
                         }
                     )
             except (SiliconFlowError, ValidationError, ValueError, TypeError) as error:
+                if preserve_current:
+                    raise
                 existing.extend(direct_existing)
                 ai_call_count = getattr(request_json, "call_count", calls_before) - calls_before
                 inherited["status"] = "review_required"
@@ -3705,6 +3710,14 @@ def generate_regression(
             previous = _current_row(connection, inputs["project_id"])
             if not force and _same_input(previous, fingerprint, config["fingerprint"], is_mock):
                 raise HTTPException(409, "输入与当前建议相同，结果可能重复；请选择重新执行或取消")
+            preserve_current = False
+            if previous is not None:
+                try:
+                    preserve_current = (
+                        RegressionResult.model_validate_json(previous["payload"]).generation_status == "complete_ai"
+                    )
+                except (ValidationError, ValueError, TypeError):
+                    pass
 
         if lease.cancel_requested():
             raise AiInvocationCancelled("智能回归已取消")
@@ -3852,8 +3865,11 @@ def generate_regression(
                     catalogs,
                     request_json if adapter is not None else None,
                     is_mock=is_mock,
+                    preserve_current=preserve_current,
                 )
-                checkpoints.save(unit["key"], index - 1, item_result)
+                # Failed incremental review is never a reusable completed checkpoint.
+                if not item_result["inherited_recommendation"]["assessment_note"].startswith("必要的增量核验未完成："):
+                    checkpoints.save(unit["key"], index - 1, item_result)
             processed.append(item_result)
             completed_keys.add(unit["key"])
             _update_regression_plan(
@@ -3895,6 +3911,8 @@ def generate_regression(
                 target_batches=saved_detail_batches,
             )
         except (SiliconFlowError, ValidationError, ValueError, TypeError) as error:
+            if preserve_current:
+                raise
             detail_units = []
             for target in global_output["new_case_targets"]:
                 deferred.append(
@@ -3979,6 +3997,8 @@ def generate_regression(
                             )
                             save_plan(lease.invocation_id, plan)
                             continue
+                    if preserve_current:
+                        raise
                     detail_output = None
                     for target in unit["payload"]["targets"]:
                         deferred.append(
@@ -3990,6 +4010,8 @@ def generate_regression(
                             }
                         )
                 except (ValidationError, ValueError, TypeError) as error:
+                    if preserve_current:
+                        raise
                     detail_output = None
                     for target in unit["payload"]["targets"]:
                         deferred.append(

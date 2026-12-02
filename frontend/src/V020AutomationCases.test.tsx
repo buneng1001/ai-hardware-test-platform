@@ -115,16 +115,22 @@ test("来源跳转按 ID 定位第二页而非同标题记录", async () => {
         id: 9,
         source_test_case_id: 25,
         source_case_number: "SRC-25",
+        validation_status: "passed",
       }),
     ],
   });
   await openAutomationView();
+  const before = screen.getByText("AUTO-000001").closest("tr")?.textContent;
   fireEvent.click(screen.getByRole("link", { name: "SRC-25" }));
   expect(await screen.findByText(/第 2 \/ 2 页/)).toBeVisible();
   expect(document.getElementById("source-test-case-25")).toHaveClass(
     "prototype-row-highlight",
   );
   expect(document.getElementById("source-test-case-1")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "自动化用例表" }));
+  expect(
+    (await screen.findByText("AUTO-000001")).closest("tr")?.textContent,
+  ).toBe(before);
   expect(
     callsOf(fetchMock).filter(([url]) =>
       String(url).endsWith("/source-relation"),

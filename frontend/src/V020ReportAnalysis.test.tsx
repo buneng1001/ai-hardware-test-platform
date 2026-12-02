@@ -850,3 +850,80 @@ test("T24 running report repeat cancellation leaves active operation untouched",
   expect(onCancel).not.toHaveBeenCalled();
   expect(screen.getByText("AI 分析正在运行")).toBeVisible();
 });
+
+test("T24 report rerun waits for the exact old invocation before starting with overwrite off", async () => {
+  const state = {
+    ...baseState(),
+    history: [reportHistoryItem(5)],
+    reports: {
+      5: factReport({
+        analysis: {
+          status: "pending",
+          message: "AI 分析正在运行",
+          output: null,
+        },
+      }),
+    },
+  };
+  const mock = stubReportApi(state);
+  const original = mock.getMockImplementation()!;
+  let cancelled = false;
+  let released = false;
+  let restarted = false;
+  mock.mockImplementation(async (input, init) => {
+    const url = String(input);
+    const response = (value: unknown) => new Response(JSON.stringify(value));
+    if (url.endsWith("/active-invocation"))
+      return response({
+        active: released
+          ? null
+          : {
+              invocation_id: "old-report",
+              operation_type: "report_analysis",
+              resource_id: 5,
+              project_id: 1,
+              status: "running",
+              stopping: cancelled,
+            },
+      });
+    if (url.endsWith("/analysis/repeat-info"))
+      return response({
+        same_input: true,
+        has_previous: true,
+        running_same_operation: true,
+        occupied_other: false,
+      });
+    if (url.endsWith("/invocations/old-report/cancel")) {
+      cancelled = true;
+      return response({ stopping: true });
+    }
+    if (url.endsWith("/analysis?force=true&overwrite_previous=false")) {
+      expect(cancelled && released).toBe(true);
+      restarted = true;
+      state.reports[5] = { ...state.reports[5], analysis: completedAnalysis() };
+      return response(completedAnalysis());
+    }
+    return original(input, init);
+  });
+  await openReportView();
+  fireEvent.click(
+    await screen.findByRole("button", { name: "预览最新报告（HTML）" }),
+  );
+  const preview = await screen.findByRole("dialog", {
+    name: "报告 #5 HTML 预览",
+  });
+  fireEvent.click(
+    within(preview).getByRole("button", { name: "重新运行分析" }),
+  );
+  const repeat = await screen.findByRole("dialog", {
+    name: "确认重复报告分析",
+  });
+  expect(
+    within(repeat).getByRole("checkbox", { name: "覆盖上一次结果" }),
+  ).not.toBeChecked();
+  fireEvent.click(within(repeat).getByRole("button", { name: "重新执行" }));
+  await waitFor(() => expect(cancelled).toBe(true));
+  expect(restarted).toBe(false);
+  released = true;
+  await waitFor(() => expect(restarted).toBe(true));
+});

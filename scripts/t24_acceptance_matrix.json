@@ -131,20 +131,18 @@
     "title": "运行中重复执行（通用业务）",
     "spec": ".scratch/ai-task-management/spec.md",
     "tests": [
-      "frontend/src/V030AuxiliaryReportSelector.test.tsx::running repeat cancels the exact invocation and waits before sending a new AI request"
-    ],
-    "gap": "当前证据为 08 特例，通用重复调用需补测",
-    "owner": "T24"
+      "frontend/src/V030AuxiliaryReportSelector.test.tsx::running repeat cancels the exact invocation and waits before sending a new AI request",
+      "frontend/src/V020ReportAnalysis.test.tsx::T24 report rerun waits for the exact old invocation before starting with overwrite off"
+    ]
   },
   {
     "id": "A16",
     "title": "单次请求中断",
     "spec": ".scratch/ai-task-management/spec.md",
     "tests": [
-      "frontend/src/V030CheckpointResume.test.tsx::T08 无检查点时直接重试，不显示续做弹窗"
-    ],
-    "gap": "单次请求中断完整链路需补测",
-    "owner": "T24"
+      "frontend/src/V030CheckpointResume.test.tsx::T08 无检查点时直接重试，不显示续做弹窗",
+      "backend/tests/test_t04_diagnosis_gate.py::test_t24_interrupted_single_request_and_failed_retry_start_fresh"
+    ]
   },
   {
     "id": "A17",
@@ -210,20 +208,22 @@
     "title": "页面或项目切换、浏览器刷新",
     "spec": ".scratch/ai-task-management/spec.md",
     "tests": [
-      "frontend/src/V030ReportTaskMonitor.test.tsx::后台任务默认收起，完成通知跳转到同一份报告的 AI 分析入口"
-    ],
-    "gap": "真实浏览器刷新及跨项目切换需验证",
-    "owner": "T24"
+      "frontend/src/V030ReportTaskMonitor.test.tsx::后台任务默认收起，完成通知跳转到同一份报告的 AI 分析入口",
+      "scripts/t24_browser_smoke.mjs::reload_switch_and_cancel",
+      "frontend/src/V030AuxiliaryReportSelector.test.tsx::T24 regression remount and project switch recover active state without another generation",
+      "frontend/src/RunDetail.diagnosis.test.tsx::returning to a running diagnosis shows scoped activity and local stop without restarting",
+      "frontend/src/V020ReportAnalysis.test.tsx::关闭报告预览后工作区持续刷新，重新查看不会停留在旧状态"
+    ]
   },
   {
     "id": "A24",
     "title": "无检查点的失败或取消",
     "spec": ".scratch/ai-task-management/spec.md",
     "tests": [
-      "frontend/src/V030CheckpointResume.test.tsx::T08 无检查点时直接重试，不显示续做弹窗"
-    ],
-    "gap": "单次请求中断完整链路需补测",
-    "owner": "T24"
+      "frontend/src/V030CheckpointResume.test.tsx::T08 无检查点时直接重试，不显示续做弹窗",
+      "backend/tests/test_t04_diagnosis_gate.py::test_t24_interrupted_single_request_and_failed_retry_start_fresh",
+      "backend/tests/test_t08_checkpoint_resume.py::test_t24_cancel_before_first_checkpoint_requires_fresh_start"
+    ]
   },
   {
     "id": "A25",
@@ -231,10 +231,14 @@
     "spec": ".scratch/ai-task-management/spec.md",
     "tests": [
       "backend/tests/test_t05_report_ai_gate.py::test_t07_failed_rerun_preserves_active_output_and_fact_snapshot",
-      "backend/tests/test_automation_case_ai_conversion.py::test_t07_failed_database_save_rolls_back_candidate_overwrite"
-    ],
-    "gap": "所有异常类型与所有业务入口组合未穷尽",
-    "owner": "T24"
+      "backend/tests/test_automation_case_ai_conversion.py::test_t07_failed_database_save_rolls_back_candidate_overwrite",
+      "backend/tests/test_t05_report_ai_gate.py::test_t24_explicit_report_overwrite_preserves_previous_on_fault",
+      "backend/tests/test_t05_report_ai_gate.py::test_cancel_while_model_waits_preserves_old_success_and_global_lock",
+      "backend/tests/test_t04_diagnosis_gate.py::test_t07_diagnosis_repeat_confirmation_and_atomic_overwrite",
+      "backend/tests/test_automation_case_ai_conversion.py::test_t07_failed_second_conversion_batch_keeps_prior_results",
+      "backend/tests/test_automation_case_ai_conversion.py::test_t07_cancelled_repeated_conversion_preserves_prior_results",
+      "backend/tests/test_t05_report_ai_gate.py::test_t07_report_repeat_info_and_successful_atomic_overwrite"
+    ]
   },
   {
     "id": "A26",
@@ -279,10 +283,12 @@
     "tests": [
       "backend/tests/test_t16_current_regression.py::test_project_current_repeat_and_refresh",
       "backend/tests/test_t16_current_regression.py::test_failed_save_keeps_current_and_invalid_ai_falls_back_to_inherited_result",
-      "backend/tests/test_t16_current_regression.py::test_cancel_before_commit_keeps_old_and_blocks_concurrent_call"
-    ],
-    "gap": "完整 UI/结构校验/保存异常组合需补测",
-    "owner": "T24"
+      "backend/tests/test_t16_current_regression.py::test_cancel_before_commit_keeps_old_and_blocks_concurrent_call",
+      "backend/tests/test_t16_current_regression.py::test_t24_failed_regeneration_keeps_applied_assets_and_allows_successful_retry",
+      "frontend/src/V030AuxiliaryReportSelector.test.tsx::same-input confirmation and a failed regeneration preserve the previous complete result",
+      "frontend/src/V030RegressionResult.test.tsx::T17 identical current invocation preserves selection and a new invocation resets it",
+      "frontend/src/V030AuxiliaryReportSelector.test.tsx::running repeat cancels the exact invocation and waits before sending a new AI request"
+    ]
   },
   {
     "id": "P01",
@@ -881,10 +887,15 @@
     "title": "无主报告、主报告快照不完整或 AI 总体分析未成功",
     "spec": ".scratch/intelligent-regression-recommendations/spec.md",
     "tests": [
-      "backend/tests/test_t15_intelligent_regression.py::test_main_requires_successful_report_analysis"
-    ],
-    "gap": "入口禁用原因 UI 需核实",
-    "owner": "T24"
+      "backend/tests/test_t15_intelligent_regression.py::test_main_requires_successful_report_analysis",
+      "frontend/src/V030AuxiliaryReportSelector.test.tsx::T24 regression prerequisite blocks generation (null, not_enabled)",
+      "frontend/src/V030AuxiliaryReportSelector.test.tsx::T24 regression prerequisite blocks generation (23, not_enabled)",
+      "frontend/src/V030AuxiliaryReportSelector.test.tsx::T24 regression prerequisite blocks generation (23, pending)",
+      "frontend/src/V030AuxiliaryReportSelector.test.tsx::T24 regression prerequisite blocks generation (23, failed)",
+      "frontend/src/V030AuxiliaryReportSelector.test.tsx::T24 regression prerequisite blocks generation (23, cancelled)",
+      "frontend/src/V030AuxiliaryReportSelector.test.tsx::T24 incomplete main report snapshot blocks generation",
+      "backend/tests/test_t15_intelligent_regression.py::test_t24_corrupt_main_snapshot_rejected_without_invocation"
+    ]
   },
   {
     "id": "R08-02",
@@ -941,10 +952,12 @@
     "title": "模型输出缺少必填步骤/预期、来源无效、结构不完整",
     "spec": ".scratch/intelligent-regression-recommendations/spec.md",
     "tests": [
-      "backend/tests/test_t16_current_regression.py::test_failed_save_keeps_current_and_invalid_ai_falls_back_to_inherited_result"
-    ],
-    "gap": "新版继承兜底与原 Spec 不发布半成品的边界需核实",
-    "owner": "T24"
+      "backend/tests/test_t16_current_regression.py::test_failed_save_keeps_current_and_invalid_ai_falls_back_to_inherited_result",
+      "backend/tests/test_t16_current_regression.py::test_t24_failed_regeneration_keeps_applied_assets_and_allows_successful_retry",
+      "frontend/src/V030AuxiliaryReportSelector.test.tsx::same-input confirmation and a failed regeneration preserve the previous complete result",
+      "frontend/src/V030RegressionResult.test.tsx::T17 identical current invocation preserves selection and a new invocation resets it",
+      "frontend/src/V030AuxiliaryReportSelector.test.tsx::running repeat cancels the exact invocation and waits before sending a new AI request"
+    ]
   },
   {
     "id": "R08-09",
@@ -1017,10 +1030,11 @@
       "backend/tests/test_t16_current_regression.py::test_failed_save_keeps_current_and_invalid_ai_falls_back_to_inherited_result",
       "backend/tests/test_t16_current_regression.py::test_cancel_before_commit_keeps_old_and_blocks_concurrent_call",
       "backend/tests/test_t16_current_regression.py::test_project_current_repeat_and_refresh",
-      "frontend/src/V030AuxiliaryReportSelector.test.tsx::running repeat cancels the exact invocation and waits before sending a new AI request"
-    ],
-    "gap": "超时/截断和新版兜底策略的全部组合需补测",
-    "owner": "T24"
+      "frontend/src/V030AuxiliaryReportSelector.test.tsx::running repeat cancels the exact invocation and waits before sending a new AI request",
+      "backend/tests/test_t16_current_regression.py::test_t24_failed_regeneration_keeps_applied_assets_and_allows_successful_retry",
+      "frontend/src/V030AuxiliaryReportSelector.test.tsx::same-input confirmation and a failed regeneration preserve the previous complete result",
+      "frontend/src/V030RegressionResult.test.tsx::T17 identical current invocation preserves selection and a new invocation resets it"
+    ]
   },
   {
     "id": "R08-17",
@@ -1028,10 +1042,11 @@
     "spec": ".scratch/intelligent-regression-recommendations/spec.md",
     "tests": [
       "frontend/src/V030AuxiliaryReportSelector.test.tsx::AI is mandatory: generation is blocked when global AI is unavailable",
-      "backend/tests/test_t16_current_regression.py::test_cancel_before_commit_keeps_old_and_blocks_concurrent_call"
-    ],
-    "gap": "真实浏览器刷新需补测",
-    "owner": "T24"
+      "backend/tests/test_t16_current_regression.py::test_cancel_before_commit_keeps_old_and_blocks_concurrent_call",
+      "scripts/t24_browser_smoke.mjs::reload_switch_and_cancel",
+      "frontend/src/V030AuxiliaryReportSelector.test.tsx::T24 regression remount and project switch recover active state without another generation",
+      "frontend/src/V030AuxiliaryReportSelector.test.tsx::running repeat cancels the exact invocation and waits before sending a new AI request"
+    ]
   },
   {
     "id": "R08-18",
@@ -1057,10 +1072,11 @@
       "backend/tests/test_t16_current_regression.py::test_failed_save_keeps_current_and_invalid_ai_falls_back_to_inherited_result",
       "backend/tests/test_t16_current_regression.py::test_cancel_before_commit_keeps_old_and_blocks_concurrent_call",
       "backend/tests/test_t16_current_regression.py::test_project_current_repeat_and_refresh",
-      "frontend/src/V030AuxiliaryReportSelector.test.tsx::running repeat cancels the exact invocation and waits before sending a new AI request"
-    ],
-    "gap": "超时/截断和新版兜底策略的全部组合需补测",
-    "owner": "T24"
+      "frontend/src/V030AuxiliaryReportSelector.test.tsx::running repeat cancels the exact invocation and waits before sending a new AI request",
+      "backend/tests/test_t16_current_regression.py::test_t24_failed_regeneration_keeps_applied_assets_and_allows_successful_retry",
+      "frontend/src/V030AuxiliaryReportSelector.test.tsx::same-input confirmation and a failed regeneration preserve the previous complete result",
+      "frontend/src/V030RegressionResult.test.tsx::T17 identical current invocation preserves selection and a new invocation resets it"
+    ]
   },
   {
     "id": "R10-01",
@@ -1113,10 +1129,9 @@
     "spec": ".scratch/source-automation-case-linkage/spec.md",
     "tests": [
       "backend/tests/test_t23_reverse_relations.py::test_reverse_relation_exact_version_and_read_only",
-      "frontend/src/V020AutomationCases.test.tsx::来源跳转按 ID 定位第二页而非同标题记录"
-    ],
-    "gap": "两个页面真实来源跳转需人工核实",
-    "owner": "T24"
+      "frontend/src/V020AutomationCases.test.tsx::来源跳转按 ID 定位第二页而非同标题记录",
+      "frontend/src/V020AutomationCases.test.tsx::自动化用例表展示真实候选、来源链接和失败行原因"
+    ]
   },
   {
     "id": "R10-07",
