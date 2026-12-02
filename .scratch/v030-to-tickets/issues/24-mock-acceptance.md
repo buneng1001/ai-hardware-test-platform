@@ -1,7 +1,7 @@
 # 24 — 完整 Mock、迁移和 V0.2.0 回归保护验收
 
 **Ticket ID:** V030-T24
-**Status:** ready-for-agent（To Tickets 已确认，待逐项实施）
+**Status:** implemented-awaiting-user-acceptance（验收证据机制已实施，部分规格项仍待补测）
 **Priority:** P0
 **Spec items:** 01–08、10、11（09 保护）
 **Spec chapters:** 最终审计 §2–3、§6；各详细 Spec 验收矩阵
@@ -58,3 +58,8 @@ backend/tests/、frontend/src/*.test.tsx、现有 CI/安全检查脚本与验收
 ## Comments
 
 - 2026-11-17：To Tickets 已确认，尚未进入 Implement；按独立 Issue 分支开发并接受 G01–G07 阶段验收。
+
+
+- 2026-12-02：本机 Runner 执行基线后端全量测试 360 passed，新增证据生成器测试 2 passed；前端 49 个文件、254 passed、3 skipped；类型检查、生产构建、Ruff、Prettier 通过。构建有 chunk > 500 KB 警告。
+- 实际 JUnit 生成 134 项矩阵：58 PASS、76 SKIP、0 FAIL；4 项 LEGACY 保护均 PASS。76 项 SKIP 为明确覆盖缺口或人工验收项，不计为通过。证据产物安全扫描通过。CI 会重新生成矩阵并上传安全筛查后的 JSON/Markdown。
+- 本轮仅实施验收机制，不修改业务逻辑。规格全项验收、真实模型及双设备验收尚未完成，不能以 CI 绿色代替 G07 人工验收。可按矩阵的 gap 字段逐项补测。
