@@ -320,6 +320,8 @@ export type RegressionApplicationSummary = {
   manual_review_status?: "pending" | "confirmed" | null;
   manual_reviewed_at?: string | null;
   manual_review_source?: string;
+  target_test_group_id?: number | null;
+  test_group_status?: "added" | "pending_validation" | "failed" | null;
 };
 export type RegressionApplicationFailure = {
   kind: "existing" | "new";
@@ -332,6 +334,9 @@ export type RegressionApplicationFailure = {
   automation_record_created?: boolean;
   next_step: string;
   failed_at: string;
+  target_test_group_id?: number | null;
+  source_test_case_id?: number | null;
+  automation_test_case_id?: number | null;
 };
 export type RegressionManualApplyItem = {
   kind: "existing" | "new";
@@ -359,6 +364,9 @@ export type RegressionManualApplyItemResult = {
   source_record_created: boolean;
   next_step: string;
   failed_at?: string | null;
+  target_test_group_id?: number | null;
+  test_group_status?:
+    "added" | "already_in_group" | "pending_validation" | "failed";
 };
 export type RegressionManualApplyResult = {
   project_id: number;
@@ -376,16 +384,8 @@ export type RegressionTestGroupApplyResult = {
   target_product_version_id: number;
   target_product_version: string;
   automation_action: "add" | "defer";
-  manual_results: Array<
-    RegressionManualApplyItemResult & {
-      test_group_status?: "added" | "already_in_group";
-    }
-  >;
-  automation_results: Array<
-    RegressionManualApplyItemResult & {
-      test_group_status?: "added" | "pending_validation";
-    }
-  >;
+  manual_results: RegressionManualApplyItemResult[];
+  automation_results: RegressionManualApplyItemResult[];
   deferred_automation: RegressionManualApplyItem[];
 };
 export type RegressionCandidate = {

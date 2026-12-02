@@ -14,6 +14,7 @@ import {
   getFactReport,
   type RegressionApplicationFailure,
   type RegressionApplicationSummary,
+  type RegressionManualApplyItemResult,
   type RegressionResult,
 } from "./factReportsApi";
 import { getProject, type ProductVersion } from "./projectsApi";
@@ -287,11 +288,25 @@ export function V030RegressionResult({ result }: { result: RegressionResult }) {
     Object.prototype.hasOwnProperty.call(applicationFailureByKey, item.key)
       ? applicationFailureByKey[item.key]
       : (item.applicationFailure ?? null);
-  const selectableMatched = matched.filter(
-    (item) => !applicationFor(item) && item.completionStatus === "ready",
-  );
+  const canSelect = (item: RegressionRow) =>
+    !applicationFor(item) &&
+    !failureFor(item)?.target_test_group_id &&
+    item.completionStatus === "ready";
+  const statusLabel = (item: RegressionRow) => {
+    const application = applicationFor(item);
+    if (failureFor(item) || !application) return "";
+    if (
+      application.test_group_status === "pending_validation" ||
+      (application.validation_status &&
+        application.validation_status !== "passed" &&
+        application.test_group_status !== "added")
+    )
+      return "已保存，待校验";
+    return "已加入";
+  };
+  const selectableMatched = matched.filter(canSelect);
   const selectedRows = rows.filter(
-    (item) => selected.has(item.key) && !applicationFor(item),
+    (item) => selected.has(item.key) && canSelect(item),
   );
   const selectedManualRows = selectedRows.filter(
     (item) => item.caseType === "manual" && item.completionStatus === "ready",
@@ -343,6 +358,10 @@ export function V030RegressionResult({ result }: { result: RegressionResult }) {
   useEffect(() => {
     setSummaryExpanded(true);
   }, [result.invocation_id]);
+  useEffect(() => {
+    setApplicationByKey({});
+    setApplicationFailureByKey({});
+  }, [result]);
 
   useEffect(() => {
     const expandOverview = () => setSummaryExpanded(true);
@@ -448,6 +467,119 @@ export function V030RegressionResult({ result }: { result: RegressionResult }) {
     }
   };
 
+  const acceptApplicationResult = (
+    row: RegressionRow,
+    item: RegressionManualApplyItemResult,
+    groupId?: number,
+  ) => {
+    setApplicationFailureByKey((previous) => ({
+      ...previous,
+      [row.key]:
+        item.status === "failed"
+          ? {
+              kind: item.kind,
+              id: item.id,
+              target_product_version_id: item.target_product_version_id,
+              target_product_version: item.target_product_version,
+              target_test_group_id: item.target_test_group_id ?? groupId,
+              source_test_case_id: item.source_test_case_id,
+              automation_test_case_id: item.automation_test_case_id,
+              failure_stage: item.failure_stage ?? "数据库事务",
+              message: item.message,
+              source_record_created: item.source_record_created,
+              automation_record_created: item.automation_record_created,
+              next_step: item.next_step,
+              failed_at: item.failed_at ?? "",
+            }
+          : null,
+    }));
+    if (
+      item.status !== "failed" &&
+      item.source_test_case_id != null &&
+      item.applied_at
+    ) {
+      setApplicationByKey((previous) => ({
+        ...previous,
+        [row.key]: {
+          target_product_version_id: item.target_product_version_id,
+          target_product_version: item.target_product_version,
+          source_test_case_id: item.source_test_case_id!,
+          case_number: item.case_number ?? "",
+          applied_at: item.applied_at!,
+          automation_test_case_id: item.automation_test_case_id,
+          automation_case_number: item.automation_case_number,
+          validation_status: item.validation_status,
+          validation_message: item.validation_message ?? "",
+          manual_review_status: item.manual_review_status,
+          manual_reviewed_at: item.manual_reviewed_at,
+          manual_review_source: item.manual_review_source ?? "",
+          target_test_group_id: item.target_test_group_id ?? groupId,
+          test_group_status:
+            item.test_group_status === "already_in_group"
+              ? "added"
+              : item.test_group_status,
+        },
+      }));
+    }
+    // A failed group item retains its original destination and is retried individually.
+    if (item.status !== "failed" || groupId != null) {
+      setSelected((previous) => {
+        const next = new Set(previous);
+        next.delete(row.key);
+        return next;
+      });
+    }
+  };
+
+  const retryApplication = async (row: RegressionRow) => {
+    const failure = failureFor(row);
+    if (!failure || applyBusy) return;
+    setApplyBusy(true);
+    setApplyError("");
+    setApplyMessage("");
+    try {
+      const item = { kind: row.objectType, id: row.id };
+      const groupId = failure.target_test_group_id;
+      let retried: RegressionManualApplyItemResult | undefined;
+      if (groupId != null) {
+        const response = await applyRegressionToTestGroup(
+          result.main_report_id,
+          {
+            test_group_id: groupId,
+            manual_items: row.caseType === "manual" ? [item] : [],
+            automation_items: row.caseType === "automation" ? [item] : [],
+            automation_action: row.caseType === "automation" ? "add" : "defer",
+          },
+        );
+        retried = [
+          ...response.manual_results,
+          ...response.automation_results,
+        ][0];
+      } else {
+        const apply =
+          row.caseType === "manual"
+            ? applyManualRegression
+            : applyAutomationRegression;
+        const response = await apply(result.main_report_id, {
+          target_product_version_id: failure.target_product_version_id,
+          items: [item],
+        });
+        retried = response.results[0];
+      }
+      if (!retried || retried.id !== row.id || retried.kind !== row.objectType)
+        throw new Error("重试未返回当前建议的应用结果，请刷新后核对。");
+      acceptApplicationResult(row, retried, groupId ?? undefined);
+      if (retried.status === "failed") setApplyError(retried.message);
+      else setApplyMessage("重试完成：" + retried.message);
+    } catch (error) {
+      setApplyError(
+        error instanceof Error ? error.message : "重试失败，请检查后重试。",
+      );
+    } finally {
+      setApplyBusy(false);
+    }
+  };
+
   const confirmApply = async () => {
     const rowsToApply = [...selectedManualRows, ...selectedAutomationRows];
     if (!applyTargetVersionId || !rowsToApply.length || applyBusy) return;
@@ -490,60 +622,12 @@ export function V030RegressionResult({ result }: { result: RegressionResult }) {
         "自动化",
       );
 
-      const keysByIdentity = new Map(
-        rowsToApply.map((item) => [item.objectType + ":" + item.id, item.key]),
-      );
-      const nextApplications: Record<string, RegressionApplicationSummary> = {};
-      const completedKeys = new Set<string>();
-      setApplicationFailureByKey((previous) => {
-        const next = { ...previous };
-        for (const item of responseResults) {
-          const key = keysByIdentity.get(item.kind + ":" + item.id);
-          if (!key) continue;
-          if (item.status === "failed") {
-            next[key] = {
-              kind: item.kind,
-              id: item.id,
-              target_product_version_id: item.target_product_version_id,
-              target_product_version: item.target_product_version,
-              failure_stage: item.failure_stage ?? "数据库事务",
-              message: item.message,
-              source_record_created: item.source_record_created,
-              next_step: item.next_step,
-              automation_record_created: item.automation_record_created,
-              failed_at: item.failed_at ?? "",
-            };
-          } else {
-            next[key] = null;
-          }
-        }
-        return next;
-      });
       for (const item of responseResults) {
-        const key = keysByIdentity.get(item.kind + ":" + item.id);
-        if (!key || item.status === "failed") continue;
-        nextApplications[key] = {
-          target_product_version_id: item.target_product_version_id,
-          target_product_version: item.target_product_version,
-          source_test_case_id: item.source_test_case_id!,
-          case_number: item.case_number!,
-          applied_at: item.applied_at!,
-          automation_test_case_id: item.automation_test_case_id,
-          automation_case_number: item.automation_case_number,
-          validation_status: item.validation_status,
-          validation_message: item.validation_message ?? "",
-          manual_review_status: item.manual_review_status,
-          manual_reviewed_at: item.manual_reviewed_at,
-          manual_review_source: item.manual_review_source ?? "",
-        };
-        completedKeys.add(key);
+        const row = rowsToApply.find(
+          (row) => row.objectType === item.kind && row.id === item.id,
+        );
+        if (row) acceptApplicationResult(row, item);
       }
-      setApplicationByKey((previous) => ({ ...previous, ...nextApplications }));
-      setSelected((previous) => {
-        const next = new Set(previous);
-        for (const key of completedKeys) next.delete(key);
-        return next;
-      });
       const applied = responseResults.filter(
         (item) => item.status === "applied",
       ).length;
@@ -650,64 +734,12 @@ export function V030RegressionResult({ result }: { result: RegressionResult }) {
         ...response.manual_results,
         ...response.automation_results,
       ];
-      const keysByIdentity = new Map(
-        [...selectedManualRows, ...selectedAutomationRows].map((item) => [
-          item.objectType + ":" + item.id,
-          item.key,
-        ]),
-      );
-      const nextApplications: Record<string, RegressionApplicationSummary> = {};
-      const completedKeys = new Set<string>();
-      setApplicationFailureByKey((previous) => {
-        const next = { ...previous };
-        for (const item of allResults) {
-          const key = keysByIdentity.get(item.kind + ":" + item.id);
-          if (!key) continue;
-          if (item.status === "failed") {
-            next[key] = {
-              kind: item.kind,
-              id: item.id,
-              target_product_version_id: item.target_product_version_id,
-              target_product_version: item.target_product_version,
-              failure_stage: item.failure_stage ?? "数据库事务",
-              message: item.message,
-              source_record_created: item.source_record_created,
-              next_step: item.next_step,
-              automation_record_created: item.automation_record_created,
-              failed_at: item.failed_at ?? "",
-            };
-          } else {
-            next[key] = null;
-          }
-        }
-        return next;
-      });
       for (const item of allResults) {
-        const key = keysByIdentity.get(item.kind + ":" + item.id);
-        if (!key || item.status === "failed") continue;
-        nextApplications[key] = {
-          target_product_version_id: item.target_product_version_id,
-          target_product_version: item.target_product_version,
-          source_test_case_id: item.source_test_case_id!,
-          case_number: item.case_number!,
-          applied_at: item.applied_at!,
-          automation_test_case_id: item.automation_test_case_id,
-          automation_case_number: item.automation_case_number,
-          validation_status: item.validation_status,
-          validation_message: item.validation_message ?? "",
-          manual_review_status: item.manual_review_status,
-          manual_reviewed_at: item.manual_reviewed_at,
-          manual_review_source: item.manual_review_source ?? "",
-        };
-        completedKeys.add(key);
+        const row = [...selectedManualRows, ...selectedAutomationRows].find(
+          (row) => row.objectType === item.kind && row.id === item.id,
+        );
+        if (row) acceptApplicationResult(row, item, response.test_group_id);
       }
-      setApplicationByKey((previous) => ({ ...previous, ...nextApplications }));
-      setSelected((previous) => {
-        const next = new Set(previous);
-        for (const key of completedKeys) next.delete(key);
-        return next;
-      });
-
       const manualAdded = response.manual_results.filter(
         (item) => item.status !== "failed",
       ).length;
@@ -721,10 +753,9 @@ export function V030RegressionResult({ result }: { result: RegressionResult }) {
       const failed = allResults.filter((item) => item.status === "failed");
       const summary = `测试组「${response.test_group_name}」：人工建议 ${manualAdded} 条已加入；自动化建议 ${automationAdded} 条已加入、${automationPending} 条待技术校验；${automationDeferred} 条自动化建议已暂缓且未创建资产。`;
       setApplyMessage(summary);
+      setGroupApplyDialogOpen(false);
       if (failed.length) {
-        setGroupApplyError(failed.map((item) => item.message).join("；"));
-      } else {
-        setGroupApplyDialogOpen(false);
+        setApplyError(failed.map((item) => item.message).join("；"));
       }
     } catch (error) {
       setGroupApplyError(
@@ -1091,10 +1122,7 @@ export function V030RegressionResult({ result }: { result: RegressionResult }) {
                             type="checkbox"
                             aria-label={"选择 " + rowName}
                             checked={isSelected}
-                            disabled={
-                              Boolean(applicationFor(item)) ||
-                              item.completionStatus !== "ready"
-                            }
+                            disabled={!canSelect(item) || applyBusy}
                             onChange={(event) =>
                               toggle(item.key, event.target.checked)
                             }
@@ -1109,9 +1137,15 @@ export function V030RegressionResult({ result }: { result: RegressionResult }) {
                           >
                             {objectLabels[item.objectType]}
                           </span>
-                          {applicationFor(item) && (
-                            <small className="v030-regression-application-status">
-                              已加入 ·{" "}
+                          {statusLabel(item) && (
+                            <small
+                              className={
+                                statusLabel(item) === "已加入"
+                                  ? "v030-regression-application-status"
+                                  : "v030-regression-application-pending"
+                              }
+                            >
+                              {statusLabel(item)} ·{" "}
                               {applicationFor(item)?.target_product_version}
                             </small>
                           )}
@@ -1167,9 +1201,25 @@ export function V030RegressionResult({ result }: { result: RegressionResult }) {
                             </small>
                           )}
                           {failureFor(item) && (
-                            <small className="v030-regression-application-failed">
-                              加入失败 · {failureFor(item)?.failure_stage}
-                            </small>
+                            <>
+                              <small className="v030-regression-application-failed">
+                                加入失败 · {failureFor(item)?.failure_stage}
+                              </small>
+                              <button
+                                type="button"
+                                className="v030-regression-link"
+                                aria-label={
+                                  "重试未完成步骤 " +
+                                  objectLabels[item.objectType] +
+                                  " #" +
+                                  item.id
+                                }
+                                disabled={applyBusy}
+                                onClick={() => void retryApplication(item)}
+                              >
+                                重试未完成步骤
+                              </button>
+                            </>
                           )}
                           {!applicationFor(item) &&
                             item.completionStatus !== "ready" && (
@@ -1250,9 +1300,9 @@ export function V030RegressionResult({ result }: { result: RegressionResult }) {
                                   执行方式：
                                   {executionLabels[item.caseType]}
                                 </span>
-                                {applicationFor(item) && (
+                                {statusLabel(item) && (
                                   <span>
-                                    应用状态：已加入 ·{" "}
+                                    应用状态：{statusLabel(item)} ·{" "}
                                     {
                                       applicationFor(item)
                                         ?.target_product_version
@@ -1342,6 +1392,30 @@ export function V030RegressionResult({ result }: { result: RegressionResult }) {
                                           ?.automation_record_created
                                           ? "是"
                                           : "否"}
+                                      </span>
+                                    )}
+                                    {failureFor(item)?.source_test_case_id !=
+                                      null && (
+                                      <span>
+                                        已建来源用例 ID：#
+                                        {failureFor(item)?.source_test_case_id}
+                                      </span>
+                                    )}
+                                    {failureFor(item)
+                                      ?.automation_test_case_id != null && (
+                                      <span>
+                                        已建自动化用例 ID：#
+                                        {
+                                          failureFor(item)
+                                            ?.automation_test_case_id
+                                        }
+                                      </span>
+                                    )}
+                                    {failureFor(item)?.target_test_group_id !=
+                                      null && (
+                                      <span>
+                                        原目标测试组 ID：#
+                                        {failureFor(item)?.target_test_group_id}
                                       </span>
                                     )}
                                     <span>
