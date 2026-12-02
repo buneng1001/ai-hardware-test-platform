@@ -1253,3 +1253,139 @@ test("T20 deferring automation still applies manual recommendations and keeps de
     automation_action: "defer",
   });
 });
+
+test("T21 failed membership exposes saved IDs and retries just the original group item", async () => {
+  const data = result();
+  const application = {
+    target_product_version_id: 8,
+    target_product_version: "EVT2",
+    target_test_group_id: 88,
+    source_test_case_id: 302,
+    case_number: "REG-000302",
+    automation_test_case_id: 402,
+    automation_case_number: "AUTO-000402",
+    applied_at: "2026-12-01T09:00:00Z",
+    validation_status: "passed" as const,
+    manual_review_status: "confirmed" as const,
+    test_group_status: "failed" as const,
+  };
+  data.candidates[1].application = application;
+  data.candidates[1].application_failure = {
+    kind: "new",
+    id: 2,
+    target_product_version_id: 8,
+    target_product_version: "EVT2",
+    target_test_group_id: 88,
+    source_test_case_id: 302,
+    automation_test_case_id: 402,
+    source_record_created: true,
+    automation_record_created: true,
+    failure_stage: "测试组关系写入",
+    message: "正式资产已保存，但测试组关系写入失败：数据库异常",
+    next_step: "仅重试原测试组关联。",
+    failed_at: "2026-12-01T09:00:01Z",
+  };
+  data.candidates[0].application = {
+    target_product_version_id: 8,
+    target_product_version: "EVT2",
+    target_test_group_id: 88,
+    source_test_case_id: 301,
+    case_number: "REG-000301",
+    applied_at: "2026-12-01T09:00:00Z",
+    test_group_status: "added",
+  };
+  const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+    expect(String(input)).toBe(
+      "/api/fact-reports/20/intelligent-regression/apply-test-group",
+    );
+    expect(JSON.parse(String(init?.body))).toEqual({
+      test_group_id: 88,
+      manual_items: [],
+      automation_items: [{ kind: "new", id: 2 }],
+      automation_action: "add",
+    });
+    return Promise.resolve(
+      new Response(
+        JSON.stringify({
+          project_id: 1,
+          main_report_id: 20,
+          test_group_id: 88,
+          test_group_name: "原测试组",
+          target_product_version_id: 8,
+          target_product_version: "EVT2",
+          automation_action: "add",
+          manual_results: [],
+          automation_results: [
+            {
+              ...application,
+              kind: "new",
+              id: 2,
+              status: "already_applied",
+              test_group_status: "added",
+              source_record_created: true,
+              automation_record_created: true,
+              message: "已加入目标测试组，未重复创建正式资产。",
+              next_step: "",
+            },
+          ],
+          deferred_automation: [],
+        }),
+      ),
+    );
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  render(<V030RegressionResult result={data} />);
+  expect(screen.getAllByText("已加入 · EVT2")).toHaveLength(1);
+  expect(screen.getByText("加入失败 · 测试组关系写入")).toBeTruthy();
+  expect(checkbox("录像完整性").disabled).toBe(true);
+  fireEvent.click(screen.getByRole("button", { name: /录像完整性/ }));
+  expect(screen.getByText("已建来源用例 ID：#302")).toBeTruthy();
+  expect(screen.getByText("已建自动化用例 ID：#402")).toBeTruthy();
+  expect(screen.getByText("原目标测试组 ID：#88")).toBeTruthy();
+  expect(screen.getByText(/仅重试原测试组关联/)).toBeTruthy();
+  fireEvent.click(
+    screen.getByRole("button", { name: "重试未完成步骤 新增 #2" }),
+  );
+  await waitFor(() =>
+    expect(screen.getAllByText("已加入 · EVT2")).toHaveLength(2),
+  );
+  expect(screen.queryByText("加入失败 · 测试组关系写入")).toBeNull();
+  expect(
+    screen.queryByRole("button", { name: "重试未完成步骤 新增 #2" }),
+  ).toBeNull();
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+});
+
+test("T21 pending validation stays distinct from failure and refresh reflects completed authorization", () => {
+  const data = result();
+  const application = {
+    target_product_version_id: 8,
+    target_product_version: "EVT2",
+    target_test_group_id: 88,
+    source_test_case_id: 302,
+    case_number: "REG-000302",
+    automation_test_case_id: 402,
+    automation_case_number: "AUTO-000402",
+    applied_at: "2026-12-01T09:00:00Z",
+    validation_status: "failed" as const,
+    validation_message: "缺少可判定的信号",
+    test_group_status: "pending_validation" as const,
+  };
+  data.candidates[1].application = application;
+  const view = render(<V030RegressionResult result={data} />);
+  expect(screen.getByText("已保存，待校验 · EVT2")).toBeTruthy();
+  expect(screen.getByText(/技术校验：失败 · 缺少可判定的信号/)).toBeTruthy();
+  expect(screen.queryByText(/加入失败 ·/)).toBeNull();
+  expect(screen.queryByRole("button", { name: /重试未完成步骤/ })).toBeNull();
+  expect(checkbox("录像完整性").disabled).toBe(true);
+  const refreshed = result();
+  refreshed.candidates[1].application = {
+    ...application,
+    validation_status: "passed",
+    validation_message: "",
+    test_group_status: "added",
+  };
+  view.rerender(<V030RegressionResult result={refreshed} />);
+  expect(screen.getByText("已加入 · EVT2")).toBeTruthy();
+  expect(screen.queryByText("已保存，待校验 · EVT2")).toBeNull();
+});
