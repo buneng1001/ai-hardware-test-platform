@@ -261,7 +261,21 @@ test("恢复已保存 AI 配置，变更即失效并可保存和确认目录缺�
 });
 
 test("正式配置保存遇到活动 AI 调用时显示双选项且取消不触发停止或保存", async () => {
-  const active = {
+  let active: {
+    invocation_id: string;
+    operation_type: string;
+    display_name: string;
+    project_id: number;
+    project_name: string;
+    resource_id: number;
+    status: string;
+    stopping: boolean;
+    started_at: string;
+    cancel_requested_at: string | null;
+    config_fingerprint: string;
+    execution_mode: string;
+    input_fingerprint: string | null;
+  } | null = {
     invocation_id: "config-lock-1",
     operation_type: "diagnosis",
     display_name: "运行后诊断",
@@ -276,6 +290,7 @@ test("正式配置保存遇到活动 AI 调用时显示双选项且取消不触�
     execution_mode: "single_request",
     input_fingerprint: null,
   };
+  let enabled = true;
   const fetchMock = vi.fn(
     async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
@@ -290,6 +305,13 @@ test("正式配置保存遇到活动 AI 调用时显示双选项且取消不触�
         );
       if (url === "/api/settings/ai/active-invocation")
         return jsonResponse({ active });
+      if (url === "/api/settings/ai/state") {
+        return jsonResponse({ enabled, can_enable: true, reason: null });
+      }
+      if (url.endsWith("/stop-and-disable") && active) {
+        active = { ...active, stopping: true, cancel_requested_at: "now" };
+        return jsonResponse({ active, enabled });
+      }
       return new Response(JSON.stringify({ detail: "未模拟" }), {
         status: 404,
       });
@@ -315,6 +337,27 @@ test("正式配置保存遇到活动 AI 调用时显示双选项且取消不触�
       String(url).includes("stop-and-disable"),
     ),
   ).toBe(false);
+  fireEvent.click(screen.getByRole("button", { name: "保存 AI 配置" }));
+  await screen.findByRole("dialog");
+  fireEvent.click(screen.getByRole("button", { name: "停止当前的AI运行" }));
+  await screen.findByText(/正在停止，等待本地请求结束/);
+  expect(enabled).toBe(true);
+  expect(
+    fetchMock.mock.calls.filter(
+      ([url, init]) =>
+        String(url) === "/api/settings/ai/config" && init?.method === "POST",
+    ),
+  ).toHaveLength(2);
+  active = null;
+  enabled = false;
+  await screen.findByText(/请再次点击「保存 AI 配置」完成保存/);
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(
+    fetchMock.mock.calls.filter(
+      ([url, init]) =>
+        String(url) === "/api/settings/ai/config" && init?.method === "POST",
+    ),
+  ).toHaveLength(2);
 });
 
 test("独立测试不同模型不能让未保存表单显示正式验证通过", async () => {

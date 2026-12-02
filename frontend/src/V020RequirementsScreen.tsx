@@ -130,7 +130,8 @@ export function V020RequirementsScreen({
           <h3>本版本 AI 补充说明</h3>
           <p className="prototype-muted">
             为当前产品版本补充希望 AI
-            在后续测试工作中考虑的信息；与版本描述、需求文件互不影响。
+            在后续测试工作中考虑的信息；与版本描述、需求文件互不影响。保存后仅对下一次
+            AI 调用生效，不改变正在执行的任务及其后续批次。
           </p>
         </div>
         <label className="prototype-requirement-note">

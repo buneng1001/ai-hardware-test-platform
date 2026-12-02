@@ -40,3 +40,17 @@ def test_evidence_status_and_partial_coverage(tmp_path):
     report = module.build_report(matrix, results)
     assert report["counts"] == {"PASS": 1, "SKIP": 3, "FAIL": 1}
     assert "private" not in json.dumps(report)
+
+
+def test_t24_readiness_distinguishes_device_deferral_from_missing_mock_evidence():
+    matrix = [
+        {"id": "A01", "tests": ["missing"]},
+        {"id": "R08-19", "tests": [], "gap": "device", "owner": "T25"},
+    ]
+    report = module.build_report(matrix, {})
+    assert report["t24_open"] == ["A01"]
+    assert report["t25_deferred"] == ["R08-19"]
+    assert report["t24_ready"] is False
+    report = module.build_report(matrix, {"missing": ["PASS"]})
+    assert report["t24_ready"] is True
+    assert report["counts"] == {"PASS": 1, "SKIP": 1}

@@ -249,6 +249,7 @@ def test_cancel_while_model_waits_preserves_old_success_and_global_lock(prepared
         finished = pending.result(timeout=15)
     assert finished.status_code == 201 and finished.json()["status"] == "cancelled", finished.text
     assert client.get("/api/settings/ai/active-invocation").json()["active"] is None
+    assert client.get("/api/settings/ai/state").json()["enabled"] is True
 
     after = client.get(f"/api/fact-reports/{report_id}").json()
     assert after["analysis"]["run_id"] == prior_run

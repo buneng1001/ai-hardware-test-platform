@@ -123,6 +123,17 @@ test("关闭时存在活动调用只显示双选项；确认停止后等待活�
   fireEvent.click(screen.getByRole("button", { name: "取消这次关闭操作" }));
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(enabled).toBe(true);
+  expect(active?.invocation_id).toBe("invoke-1");
+  expect(fetchMock.mock.calls.filter(([, init]) => init?.method)).toHaveLength(
+    0,
+  );
+  const readCount = fetchMock.mock.calls.length;
+  fireEvent.focus(window);
+  await waitFor(() =>
+    expect(fetchMock.mock.calls.length).toBeGreaterThan(readCount),
+  );
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(screen.getByText(/AI 已开启/)).toBeVisible();
 
   fireEvent.click(screen.getByRole("button", { name: "关闭 AI" }));
   await screen.findByRole("dialog");

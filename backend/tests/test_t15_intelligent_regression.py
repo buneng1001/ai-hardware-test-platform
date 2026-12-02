@@ -543,6 +543,9 @@ def test_failed_direct_recommendation_runs_module_diagnosis_and_builds_readable_
 
 def test_only_ambiguous_recommendation_uses_scoped_incremental_ai_and_detail_generation(prepared, monkeypatch):
     client, report = ready(prepared, monkeypatch)
+    version_id = prepared[2]
+    context_url = f"/api/product-versions/{version_id}"
+    assert client.patch(context_url, json={"ai_context": "T24-start"}).status_code == 200
     monkeypatch.setenv("AI_DIAGNOSIS_MODE", "deepseek")
     refs = ["record:0:0", "record:1:0"]
     recommendation = {
@@ -551,6 +554,7 @@ def test_only_ambiguous_recommendation_uses_scoped_incremental_ai_and_detail_gen
     }
     set_report_recommendations(monkeypatch, report, [recommendation])
     calls = []
+    contexts = []
 
     class Adapter:
         request_logs = []
@@ -558,6 +562,9 @@ def test_only_ambiguous_recommendation_uses_scoped_incremental_ai_and_detail_gen
         def generate_json(self, **kwargs):
             calls.append(kwargs)
             payload = json.loads(kwargs["evidence_json"])
+            contexts.append(payload["version_ai_context"])
+            if len(calls) == 1:
+                assert client.patch(context_url, json={"ai_context": "T24-next"}).status_code == 200
             if kwargs["stage"] == "intelligent_regression_review":
                 assert "main_overall_analysis" not in payload
                 assert len(payload["related_modules"]) == 2
@@ -605,6 +612,13 @@ def test_only_ambiguous_recommendation_uses_scoped_incremental_ai_and_detail_gen
         "intelligent_regression_review",
         "intelligent_regression_detail",
     ]
+
+    assert contexts == ["T24-start", "T24-start"]
+    second = client.post(endpoint(report), json={"report_ids": []})
+    assert second.status_code == 200, second.text
+    assert contexts[2:] == ["T24-next", "T24-next"]
+    assert second.json()["input_fingerprint"] != data["input_fingerprint"]
+    assert second.json()["ai_context_fingerprint"] != data["ai_context_fingerprint"]
 
 
 def test_invalid_original_evidence_is_preserved_and_marked_for_review(prepared, monkeypatch):

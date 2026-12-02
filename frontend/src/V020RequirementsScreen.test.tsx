@@ -92,6 +92,7 @@ test("说明保存、撤销修改与版本隔离", async () => {
   );
   const note = screen.getByLabelText("本版本 AI 补充说明输入");
   expect(note).toHaveValue("旧说明");
+  expect(screen.getByText(/保存后仅对下一次 AI 调用生效/)).toBeVisible();
   fireEvent.change(note, { target: { value: "未保存" } });
   fireEvent.click(screen.getByRole("button", { name: "撤销修改" }));
   expect(note).toHaveValue("旧说明");
@@ -119,6 +120,21 @@ test("说明保存、撤销修改与版本隔离", async () => {
   expect(screen.getByLabelText("本版本 AI 补充说明输入")).toHaveValue(
     "已保存 A",
   );
+  fireEvent.change(screen.getByLabelText("本版本 AI 补充说明输入"), {
+    target: { value: "" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "保存" }));
+  await waitFor(() => expect(onSave).toHaveBeenLastCalledWith(1, ""));
+  await screen.findByText("已保存当前版本的 AI 补充说明。");
+  rerender(
+    <V020RequirementsScreen
+      key="reloaded"
+      version={version(1, "")}
+      onOpenSource={() => undefined}
+      onSaveAiContext={onSave}
+    />,
+  );
+  expect(screen.getByLabelText("本版本 AI 补充说明输入")).toHaveValue("");
 });
 
 test("3001 字符阻止保存；多字节字符统一计数；保存失败不丢草稿", async () => {

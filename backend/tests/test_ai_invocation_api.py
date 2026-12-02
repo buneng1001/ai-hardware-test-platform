@@ -243,3 +243,82 @@ def test_stop_and_disable_is_idempotent_for_same_invocation(enabled_ai):
     assert first.status_code == second.status_code == 200
     assert lease.finish("failed") == "cancelled"
     assert client.get("/api/settings/ai/state").json()["enabled"] is False
+
+
+def test_t24_profile_and_context_saves_do_not_admit_model_calls(enabled_ai):
+    client = enabled_ai
+    first = client.post("/api/projects", json={"name": "T24-A", "product_name": "Device A"}).json()
+    second = client.post("/api/projects", json={"name": "T24-B", "product_name": "Device B"}).json()
+    a = client.post(f"/api/projects/{first['id']}/product-versions", json={"version": "A", "description": "old"}).json()
+    b = client.post(f"/api/projects/{first['id']}/product-versions", json={"version": "B"}).json()
+    for enabled in (True, False):
+        assert client.put("/api/settings/ai/state", json={"enabled": enabled}).status_code == 200
+        with open_database() as connection:
+            before = [tuple(row) for row in connection.execute("SELECT * FROM ai_active_invocation")]
+            batches = connection.execute("SELECT COUNT(*) FROM ai_batch_runs").fetchone()[0]
+        profile = client.put(
+            f"/api/projects/{first['id']}/product-profile", json={"physical_keys": 4 if enabled else 7}
+        )
+        assert profile.status_code == 200, profile.text
+        assert (
+            client.patch(
+                f"/api/product-versions/{a['id']}", json={"ai_context": "enabled" if enabled else ""}
+            ).status_code
+            == 200
+        )
+        project = client.get(f"/api/projects/{first['id']}").json()
+        assert project["product_profile"]["physical_keys"] == (4 if enabled else 7)
+        assert {version["id"] for version in project["product_versions"]} == {a["id"], b["id"]}
+        assert client.get(f"/api/projects/{second['id']}").json()["product_profile"] is None
+        version = client.get(f"/api/product-versions/{a['id']}").json()
+        assert version["description"] == "old"
+        assert version["ai_context"] == ("enabled" if enabled else "")
+        assert client.get(f"/api/product-versions/{b['id']}").json()["ai_context"] == ""
+        assert client.get("/api/settings/ai/active-invocation").json()["active"] is None
+        assert client.get("/api/settings/ai/state").json()["enabled"] is enabled
+        with open_database() as connection:
+            assert [tuple(row) for row in connection.execute("SELECT * FROM ai_active_invocation")] == before
+            assert connection.execute("SELECT COUNT(*) FROM ai_batch_runs").fetchone()[0] == batches
+
+
+def test_t24_independent_model_testing_and_catalog_refresh_during_active_lease(enabled_ai, monkeypatch):
+    from app.siliconflow import ModelErrorKind, SiliconFlowError
+
+    client = enabled_ai
+    before = client.get("/api/settings/ai/config").json()
+    calls = []
+
+    class Adapter:
+        def check_connection(self, *, model, **_kwargs):
+            calls.append(model)
+            if len(calls) == 2:
+                raise SiliconFlowError(ModelErrorKind.NETWORK, "mock failure", True)
+
+        def list_models(self, **_kwargs):
+            return ["deepseek-flash", "deepseek-v4-pro"]
+
+    monkeypatch.setattr(settings_module, "get_provider_adapter", lambda _: Adapter())
+    lease = begin_invocation(operation_type="report_analysis", project_id=3)
+    try:
+        active = client.get("/api/settings/ai/active-invocation").json()["active"]
+        for expected in (True, False):
+            result = client.post(
+                "/api/settings/ai/test",
+                json={"provider": "deepseek", "model": "deepseek-v4-pro", "api_key": "mock-test-key"},
+            )
+            assert result.status_code == 200 and result.json()["ok"] is expected, result.text
+            assert result.json()["model"] == "deepseek-v4-pro"
+        catalog = client.post(
+            "/api/settings/ai/models/query", json={"provider": "deepseek", "api_key": "mock-test-key"}
+        )
+        assert catalog.status_code == 200
+        assert catalog.json()["models"] == ["deepseek-flash", "deepseek-v4-pro"]
+        after = client.get("/api/settings/ai/config").json()
+        assert after["snapshot"] == before["snapshot"]
+        assert after["verification"] == before["verification"]
+        assert client.get("/api/settings/ai/state").json()["enabled"] is True
+        assert client.get("/api/settings/ai/active-invocation").json()["active"] == active
+        assert lease.config_snapshot["model"] == "deepseek-flash"
+        assert calls == ["deepseek-v4-pro", "deepseek-v4-pro"]
+    finally:
+        assert lease.finish("completed") == "completed"

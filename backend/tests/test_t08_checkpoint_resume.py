@@ -261,3 +261,20 @@ def test_recover_running_batch_without_automatic_model_call(client):
         ).fetchone()
         assert row["status"] == "interrupted"
     assert recover_interrupted_invocations() == 0
+
+
+def test_t24_profile_change_invalidates_old_conversion_checkpoint(client, monkeypatch):
+    version_id = create_version_with_source_cases(client)
+    project_id = client.get(f"/api/product-versions/{version_id}").json()["project_id"]
+    _cancel_after_one_batch(monkeypatch)
+    url = _conversion_url(version_id)
+    assert client.post(url, json={"mode": "all"}).status_code == 409
+    assert client.put(f"/api/projects/{project_id}/product-profile", json={"physical_keys": 17}).status_code == 200
+    adapter = DecisionAdapter()
+    monkeypatch.setattr("app.automation_conversion_ai.get_provider_adapter", lambda _: adapter)
+    rejected = client.post(url, json={"mode": "all", "resume_choice": "continue"})
+    assert rejected.status_code == 409
+    assert adapter.calls == 0
+    result = client.post(url, json={"mode": "all"})
+    assert result.status_code == 201, result.text
+    assert adapter.calls == 2

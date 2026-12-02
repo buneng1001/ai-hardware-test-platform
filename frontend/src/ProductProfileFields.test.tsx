@@ -146,6 +146,9 @@ test("从更多菜单编辑 null 画像，取消不发请求；保存才调用�
   expect(
     screen.getByRole("form", { name: "编辑产品画像" }),
   ).toBeInTheDocument();
+  expect(
+    screen.getByText(/不会重写已有报告或正在执行任务的画像快照/),
+  ).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "取消" }));
   expect(state.saveProductProfile).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "编辑产品画像" }));

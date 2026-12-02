@@ -253,3 +253,123 @@ test("执行结果使用浅色测试组选择区并展示真实最终报告与�
   ).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "关闭报告预览" }));
 });
+
+test.each(["disabled", "enabled", "occupied"] as const)(
+  "T24 placeholders repeat without writes and do not expose review or publish routes (%s)",
+  async (mode) => {
+    const mock = vi.mocked(globalThis.fetch);
+    const original = mock.getMockImplementation()!;
+    mock.mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url === "/api/settings/ai/state") {
+        return new Response(
+          JSON.stringify({
+            enabled: mode !== "disabled",
+            can_enable: true,
+            reason: null,
+            provider: "deepseek",
+            model: "deepseek-flash",
+          }),
+        );
+      }
+      if (url === "/api/settings/ai/active-invocation") {
+        return new Response(
+          JSON.stringify({
+            active:
+              mode === "occupied"
+                ? {
+                    invocation_id: "t24-running",
+                    operation_type: "report_analysis",
+                    display_name: "测试报告 AI 分析",
+                    project_id: 1,
+                    project_name: "IRIS 头环",
+                    resource_id: 5,
+                    status: "running",
+                    stopping: false,
+                    started_at: "2026-12-02T00:00:00Z",
+                    execution_mode: "single_request",
+                    config_fingerprint: "fixture",
+                    input_fingerprint: "fixture",
+                  }
+                : null,
+          }),
+        );
+      }
+      return original(input, init);
+    });
+    await renderWorkspace();
+    await screen.findByRole("button", {
+      name: mode === "disabled" ? "开启 AI" : "关闭 AI",
+    });
+    fireEvent.click(screen.getByRole("button", { name: "需求 / 测试用例" }));
+    fireEvent.click(screen.getByRole("button", { name: "测试需求" }));
+    const fetchMock = vi.mocked(globalThis.fetch);
+    const writes = () =>
+      fetchMock.mock.calls.filter(([, init]) =>
+        ["POST", "PUT", "PATCH", "DELETE"].includes(
+          (init?.method ?? "GET").toUpperCase(),
+        ),
+      );
+    const before = writes().length;
+    const controls = [
+      "导入需求点",
+      "AI 分析",
+      "智能测试用例推荐",
+      "AI 风险分析与审核",
+    ];
+    const assertNoReviewOrPublish = () => {
+      expect(
+        screen.queryByRole("button", { name: /审核推荐用例|发布推荐用例/ }),
+      ).toBeNull();
+      expect(screen.queryByRole("tab", { name: /审核|发布/ })).toBeNull();
+    };
+    for (let round = 0; round < 2; round += 1) {
+      const note = screen.getByLabelText("本版本 AI 补充说明输入");
+      const initial = (note as HTMLTextAreaElement).value;
+      const materials = screen.getByRole("region", { name: "导入需求点" });
+      expect(
+        within(materials).getByRole("button", { name: "智能测试用例推荐" }),
+      ).toBeVisible();
+      expect(
+        within(materials).queryByLabelText("本版本 AI 补充说明输入"),
+      ).toBeNull();
+      const originalText = materials.textContent;
+      for (const name of controls) {
+        const button = screen.getByRole("button", { name });
+        expect(button).toBeEnabled();
+        const requestCount = fetchMock.mock.calls.length;
+        fireEvent.click(button);
+        expect(
+          screen.getByRole("dialog", { name: "功能开发中" }),
+        ).toHaveTextContent("该功能开发中");
+        expect(document.querySelector('input[type="file"]')).toBeNull();
+        expect(note).toHaveValue(initial);
+        expect(fetchMock.mock.calls).toHaveLength(requestCount);
+        assertNoReviewOrPublish();
+        fireEvent.click(screen.getByRole("button", { name: "关闭提示" }));
+        expect(screen.queryByRole("dialog")).toBeNull();
+        expect(materials.textContent).toBe(originalText);
+      }
+      fireEvent.click(screen.getByRole("button", { name: "测试用例表" }));
+      await screen.findByText("短按录制键，确认开始录制");
+      assertNoReviewOrPublish();
+      fireEvent.click(screen.getByRole("button", { name: "自动化用例表" }));
+      await screen.findByText("AUTO-000001");
+      assertNoReviewOrPublish();
+      fireEvent.click(screen.getByRole("button", { name: "测试需求" }));
+    }
+    fireEvent.click(screen.getByRole("button", { name: "测试组设置" }));
+    await screen.findByRole("button", { name: "编辑设置" });
+    assertNoReviewOrPublish();
+    cleanup();
+    render(<FrontendRoot />);
+    await screen.findAllByText("IRIS 头环");
+    fireEvent.click(
+      await screen.findByRole("button", { name: "需求 / 测试用例" }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "测试需求" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    assertNoReviewOrPublish();
+    expect(writes()).toHaveLength(before);
+  },
+);

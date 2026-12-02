@@ -811,3 +811,42 @@ test("T07 同输入报告再运行先确认，默认保留旧结果", async () =
   fireEvent.click(within(confirm).getByRole("button", { name: "重新执行" }));
   await waitFor(() => expect(onRerun).toHaveBeenCalledWith(false));
 });
+
+test("T24 running report repeat cancellation leaves active operation untouched", async () => {
+  const onRerun = vi.fn();
+  const onCancel = vi.fn();
+  render(
+    <V020ReportAnalysisSection
+      report={factReport({
+        analysis: {
+          status: "pending",
+          message: "AI 分析正在运行",
+          output: null,
+        },
+      })}
+      busy={false}
+      onRetry={() => {}}
+      onRerun={onRerun}
+      onCheckRepeat={async () => ({
+        same_input: true,
+        has_previous: true,
+        running_same_operation: true,
+        occupied_other: false,
+      })}
+      onRefresh={async () => {}}
+      onCancel={onCancel}
+    />,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "重新运行分析" }));
+  const dialog = await screen.findByRole("dialog", {
+    name: "确认重复报告分析",
+  });
+  expect(
+    within(dialog).getByRole("checkbox", { name: "覆盖上一次结果" }),
+  ).not.toBeChecked();
+  fireEvent.click(within(dialog).getByRole("button", { name: "取消" }));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(onRerun).not.toHaveBeenCalled();
+  expect(onCancel).not.toHaveBeenCalled();
+  expect(screen.getByText("AI 分析正在运行")).toBeVisible();
+});
