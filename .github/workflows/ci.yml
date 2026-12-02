@@ -71,7 +71,7 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: 后端完整测试与格式检查
         run: |
-          python -m pytest backend/tests --alluredir=tmp/ticket20-acceptance/allure-results
+          python -m pytest backend/tests --alluredir=tmp/ticket20-acceptance/allure-results --junitxml=tmp/t24-backend.xml
           python -m ruff check backend
           python -m ruff format --check backend
       - name: 公开 API 主 seam 与 Mock 验收
@@ -86,7 +86,7 @@ jobs:
             src/ManualTestResultsPanel.test.tsx \
             src/FactReportPanel.test.tsx \
             src/ProjectTrendPanel.test.tsx
-          pnpm test
+          pnpm --dir frontend test --reporter=default --reporter=junit --outputFile.junit=../tmp/t24-frontend.xml
           pnpm typecheck
           pnpm format:check
           pnpm --dir frontend build
@@ -98,4 +98,19 @@ jobs:
         with:
           name: ticket20-allure-and-acceptance
           path: tmp/ticket20-acceptance
+          if-no-files-found: error
+
+      - name: T24 逐项验收证据
+        if: always()
+        run: |
+          result=0
+          python scripts/run_t24_acceptance.py --backend tmp/t24-backend.xml --frontend tmp/t24-frontend.xml --output tmp/t24-acceptance || result=$?
+          python scripts/check_artifact_safety.py tmp/t24-acceptance || { rm -rf tmp/t24-acceptance; exit 1; }
+          exit "$result"
+      - name: 上传 T24 安全验收矩阵
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: t24-mock-acceptance
+          path: tmp/t24-acceptance
           if-no-files-found: error
