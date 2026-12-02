@@ -233,3 +233,48 @@ def test_t07_diagnosis_repeat_confirmation_and_atomic_overwrite(tmp_path, monkey
                 ).fetchone()[0]
                 == 2
             )
+
+
+def test_t24_interrupted_single_request_and_failed_retry_start_fresh(tmp_path, monkeypatch):
+    from app.ai_invocation import begin_invocation, recover_interrupted_invocations
+    from app.database import open_database
+    from app.siliconflow import ModelErrorKind, SiliconFlowError
+
+    monkeypatch.setenv("APP_DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("DEEPSEEK_API_KEY", "test-key")
+    with TestClient(app) as client:
+        run_id = prepare(client, monkeypatch)
+        old = begin_invocation(operation_type="diagnosis", resource_id=run_id, execution_mode="single_request")
+        assert recover_interrupted_invocations() == 1
+        assert client.get("/api/settings/ai/active-invocation").json()["active"] is None
+        path = f"/api/runs/{run_id}/diagnoses"
+        calls = []
+
+        class Adapter:
+            request_logs = []
+
+            def generate(self, **_kwargs):
+                active = client.get("/api/settings/ai/active-invocation").json()["active"]
+                assert active["execution_mode"] == "single_request"
+                calls.append(active["invocation_id"])
+                if len(calls) == 1:
+                    raise SiliconFlowError(ModelErrorKind.TIMEOUT, "mock timeout", False)
+                return {
+                    "diagnosis_status": "completed",
+                    "phenomena": [],
+                    "possible_causes": [],
+                    "impact_scope": [],
+                    "retest_recommendations": [],
+                    "missing_evidence": [],
+                    "uncertainties": [],
+                    "limitations": [],
+                }
+
+        monkeypatch.setattr(diagnosis_module, "get_provider_adapter", lambda _: Adapter())
+        failed = client.post(path, json=payload())
+        assert failed.status_code == 201 and failed.json()["status"] == "failed", failed.text
+        success = client.post(path, json=payload())
+        assert success.status_code == 201 and success.json()["status"] == "completed", success.text
+        assert len(set([old.invocation_id, *calls])) == 3
+        with open_database() as connection:
+            assert connection.execute("SELECT COUNT(*) FROM ai_batch_runs").fetchone()[0] == 0

@@ -43,6 +43,7 @@ def test_v020_fixed_sample_covers_migrations_api_fallbacks_reports_and_trends(tm
     monkeypatch.setenv("REPORT_ANALYSIS_MODE", "disabled")
 
     with TestClient(app) as client:
+        assert client.get("/api/settings/ai/state").json()["enabled"] is False
         # 数据包入口：正常样例应通过，已知故障样例应在自动化执行中失败。
         normal_package_id = _create_data_package(client, "normal")
         fault_package_id = _create_data_package(client, "video_drop")
@@ -172,6 +173,9 @@ def test_v020_fixed_sample_covers_migrations_api_fallbacks_reports_and_trends(tm
             ):
                 assert heading in downloaded.text
             assert "fixed-evidence.txt" in downloaded.text
+
+        assert client.get("/api/settings/ai/state").json()["enabled"] is False
+        assert client.get("/api/settings/ai/active-invocation").json()["active"] is None
 
         # 分析服务故障不能影响已保存的报告事实。
         class UnavailableAdapter:

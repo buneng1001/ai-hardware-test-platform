@@ -21,7 +21,9 @@ def read_results(path):
     for case in ET.parse(path).iter("testcase"):
         name = case.get("name", "")
         classname = case.get("classname", "")
-        if classname.startswith("src/"):
+        if classname == "scripts/t24_browser_smoke.mjs":
+            key = f"{classname}::{name}"
+        elif classname.startswith("src/"):
             key = f"frontend/{classname}::{name}"
         else:
             module = classname.replace(".", "/")
@@ -56,7 +58,16 @@ def build_report(matrix, results):
         if item.get("gap") and status != "FAIL":
             status = "SKIP"
         rows.append({**item, "status": status, "evidence": evidence})
-    return {"counts": dict(Counter(row["status"] for row in rows)), "items": rows}
+    unresolved = [row for row in rows if row["status"] != "PASS"]
+    t24_open = [row["id"] for row in unresolved if row.get("owner") != "T25" or row["status"] == "FAIL"]
+    t25_deferred = [row["id"] for row in unresolved if row.get("owner") == "T25" and row["status"] == "SKIP"]
+    return {
+        "counts": dict(Counter(row["status"] for row in rows)),
+        "t24_open": t24_open,
+        "t25_deferred": t25_deferred,
+        "t24_ready": not t24_open,
+        "items": rows,
+    }
 
 
 def validate_matrix(matrix):
@@ -76,19 +87,25 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--backend", type=Path, required=True)
     parser.add_argument("--frontend", type=Path, required=True)
+    parser.add_argument("--browser", type=Path, help="JUnit evidence from isolated Chromium smoke")
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--require-t24-complete", action="store_true", help="Reject unresolved T24 acceptance rows.")
     args = parser.parse_args()
     matrix = json.loads(MATRIX.read_text(encoding="utf-8"))
     validate_matrix(matrix)
     results = read_results(args.backend)
     for key, statuses in read_results(args.frontend).items():
         results[key].extend(statuses)
+    if args.browser is not None:
+        for key, statuses in read_results(args.browser).items():
+            results[key].extend(statuses)
     report = build_report(matrix, results)
     args.output.mkdir(parents=True, exist_ok=True)
     (args.output / "matrix.json").write_text(
         json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )
     lines = ["# T24 Mock acceptance", "", "PASS: mapped evidence passed; SKIP: gap/missing/skipped evidence.", "",
+             f"T24 ready: {report['t24_ready']}; open T24: {len(report['t24_open'])}; deferred T25: {len(report['t25_deferred'])}.", "",
              "| ID | Status | Requirement | Gap |", "| --- | --- | --- | --- |"]
     for row in report["items"]:
         gap = row.get("gap", "")
@@ -99,7 +116,12 @@ def main():
     (args.output / "matrix.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     print(report["counts"])
     # Fail on actual failed evidence or absent input; explicit manual gaps stay visible.
-    return int(not args.backend.is_file() or not args.frontend.is_file() or report["counts"].get("FAIL", 0) > 0)
+    return int(
+        not args.backend.is_file()
+        or not args.frontend.is_file()
+        or report["counts"].get("FAIL", 0) > 0
+        or (args.require_t24_complete and not report["t24_ready"])
+    )
 
 
 if __name__ == "__main__":

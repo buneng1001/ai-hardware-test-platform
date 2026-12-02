@@ -5,6 +5,8 @@ import sqlite3
 import threading
 from concurrent.futures import ThreadPoolExecutor
 
+import pytest
+
 from app import intelligent_regression as regression
 from app.ai_invocation import recover_interrupted_invocations
 from app.database import open_database
@@ -122,14 +124,9 @@ def test_failed_save_keeps_current_and_invalid_ai_falls_back_to_inherited_result
 
     monkeypatch.setattr(regression, "get_provider_adapter", lambda _provider: InvalidAdapter())
     invalid = _generate(client, report, force=True)
-    assert invalid.status_code == 200, invalid.text
-    fallback = invalid.json()
-    assert fallback["invocation_id"] != first["invocation_id"]
-    assert fallback["analysis_mode"] == "incremental_ai"
-    assert fallback["inherited_recommendations"][0]["status"] == "review_required"
-    assert fallback["candidate_count"] == 0
-    assert "必要的增量核验未完成" in fallback["inherited_recommendations"][0]["assessment_note"]
-    assert _current(client, group) == fallback
+    assert invalid.status_code == 422, invalid.text
+    assert "上一份有效建议保持不变" in invalid.json()["detail"]
+    assert _current(client, group) == first
     assert client.get("/api/settings/ai/active-invocation").json()["active"] is None
 
 
@@ -212,3 +209,88 @@ def test_legacy_current_result_is_visible_as_incomplete_not_as_success(prepared,
     restored = _current(client, group)
     assert restored["generation_status"] == "legacy_incomplete"
     assert restored["schema_version"] == 1
+
+
+@pytest.mark.parametrize("failure", ["network", "timeout", "output_truncated", "invalid_steps", "invalid_expected"])
+def test_t24_failed_regeneration_keeps_applied_assets_and_allows_successful_retry(prepared, monkeypatch, failure):
+    from app.siliconflow import ModelErrorKind, SiliconFlowError
+    from tests import test_t18_apply_manual_regression as t18
+
+    client, project, _, group, report, first = t18._seed_manual_recommendations(prepared, monkeypatch)
+    _, target_version, _ = t15._create_group(client, project_id=project, version="EVT2")
+    applied = client.post(
+        t18._apply_url(report),
+        json={
+            "target_product_version_id": target_version,
+            "items": [{"kind": "new", "id": 1}],
+        },
+    )
+    assert applied.status_code == 200, applied.text
+    before_assets = t18._source_cases(client, target_version)
+    assert len(before_assets) == 1
+    before = _current(client, group)
+    monkeypatch.setenv("AI_DIAGNOSIS_MODE", "deepseek")
+    refs = ["record:0:0", "record:1:0"]
+    t15.set_report_recommendations(
+        monkeypatch,
+        report,
+        [
+            {
+                "content": "若后续修复跨模块采集链路，应核验相关模块的回归覆盖是否完整。",
+                "evidence_refs": refs,
+            }
+        ],
+    )
+    calls = []
+
+    class Adapter:
+        request_logs = []
+
+        def generate_json(self, **kwargs):
+            stage = kwargs["stage"]
+            calls.append(stage)
+            payload = json.loads(kwargs["evidence_json"])
+            if stage == "intelligent_regression_review":
+                if failure == "network":
+                    raise SiliconFlowError(ModelErrorKind.NETWORK, "mock network failure", False)
+                return {
+                    "assessment": "aligned",
+                    "assessment_note": "两条记录需要验证独立覆盖场景。",
+                    "existing_case_recommendations": [],
+                    "new_case_targets": [
+                        {
+                            "module": "跨模块",
+                            "title": "跨模块采集恢复后的数据一致性",
+                            "test_item": "采集恢复与数据一致性",
+                            "priority": "high",
+                            "reason": "两个模块的协同恢复",
+                            "coverage_gap": "恢复后数据一致性",
+                            "evidence_refs": [{"report_id": report["id"], "evidence_ref": ref} for ref in refs],
+                        }
+                    ],
+                    "review_notes": [],
+                }
+            assert stage == "intelligent_regression_detail"
+            if failure in ("timeout", "output_truncated"):
+                kind = ModelErrorKind.TIMEOUT if failure == "timeout" else ModelErrorKind.OUTPUT_TRUNCATED
+                raise SiliconFlowError(kind, "mock detail failure", False)
+            output = t15._detail_output(payload)
+            if failure in ("invalid_steps", "invalid_expected"):
+                key = "steps" if failure == "invalid_steps" else "expected_result"
+                output["candidates"][0][key] = ""
+            return output
+
+    monkeypatch.setattr(regression, "get_provider_adapter", lambda _: Adapter())
+    failed = _generate(client, report, force=True)
+    assert failed.status_code == 422, failed.text
+    assert "上一份有效建议保持不变" in failed.json()["detail"]
+    assert _current(client, group) == before
+    assert t18._source_cases(client, target_version) == before_assets
+    assert client.get("/api/settings/ai/active-invocation").json()["active"] is None
+    failure = "none"
+    retry = _generate(client, report, force=True)
+    assert retry.status_code == 200, retry.text
+    assert retry.json()["candidate_count"] == 1
+    assert retry.json()["invocation_id"] != first["invocation_id"]
+    assert _current(client, group) == retry.json()
+    assert t18._source_cases(client, target_version) == before_assets

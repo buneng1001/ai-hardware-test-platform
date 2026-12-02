@@ -7,6 +7,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 
+import { factReport } from "./test/reportFixtures";
 import { V030AuxiliaryReportSelector } from "./V030AuxiliaryReportSelector";
 
 const options = [
@@ -433,4 +434,140 @@ test("running repeat cancels the exact invocation and waits before sending a new
   released = true;
   await screen.findByText("已重新生成完整回归方案", {}, { timeout: 3000 });
   expect(started).toBe(true);
+});
+
+test.each([
+  [null, "not_enabled", "请先生成最终测试报告"],
+  [23, "not_enabled", "请先完成报告 AI 总体分析"],
+  [23, "pending", "请先完成报告 AI 总体分析"],
+  [23, "failed", "请先完成报告 AI 总体分析"],
+  [23, "cancelled", "请先完成报告 AI 总体分析"],
+] as const)(
+  "T24 regression prerequisite blocks generation (%s, %s)",
+  async (reportId, analysisStatus, reason) => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith("/state"))
+        return new Response(
+          JSON.stringify({ enabled: true, can_enable: true }),
+        );
+      if (url.endsWith("/active-invocation"))
+        return new Response(JSON.stringify({ active: null }));
+      if (url.endsWith("/current"))
+        return new Response(JSON.stringify({ project_id: 1, result: null }));
+      return new Response(JSON.stringify({ items: options }));
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    render(
+      <V030AuxiliaryReportSelector
+        reportId={reportId}
+        analysisStatus={analysisStatus}
+      />,
+    );
+    const button = screen.getByRole("button", { name: "生成智能回归建议" });
+    expect(button).toBeDisabled();
+    expect(await screen.findByText(reason)).toBeVisible();
+    fireEvent.click(button);
+    expect(
+      fetchMock.mock.calls.every(
+        ([url]) => !String(url).endsWith("/repeat-info"),
+      ),
+    ).toBe(true);
+  },
+);
+
+test("T24 regression remount and project switch recover active state without another generation", async () => {
+  const saved = regressionResult("上一份有效建议", "previous");
+  let active: {
+    invocation_id: string;
+    operation_type: string;
+    project_id: number;
+    resource_id: number;
+    stopping: boolean;
+  } | null = {
+    invocation_id: "active-23",
+    operation_type: "intelligent_regression",
+    project_id: 1,
+    resource_id: 23,
+    stopping: false,
+  };
+  const mock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    let payload: unknown = { items: [] };
+    if (url.endsWith("/state")) payload = { enabled: true, can_enable: true };
+    else if (url.endsWith("/active-invocation")) payload = { active };
+    else if (url.endsWith("/current"))
+      payload = url.includes("/24/")
+        ? { project_id: 2, result: null }
+        : { project_id: 1, result: saved };
+    else if (url.endsWith("/invocations/active-23/cancel")) {
+      active = { ...active!, stopping: true };
+      payload = { stopping: true };
+    }
+    if (init?.method === "POST")
+      expect(url).toContain("/invocations/active-23/cancel");
+    return new Response(JSON.stringify(payload));
+  });
+  vi.stubGlobal("fetch", mock);
+  render(
+    <V030AuxiliaryReportSelector reportId={23} analysisStatus="completed" />,
+  );
+  await screen.findByRole("button", { name: "停止执行" });
+  await screen.findByText("上一份有效建议");
+  cleanup();
+  render(
+    <V030AuxiliaryReportSelector reportId={24} analysisStatus="completed" />,
+  );
+  expect(
+    await screen.findByText("当前有功能正在运行，请稍后再试。"),
+  ).toBeVisible();
+  expect(
+    screen.getByRole("button", { name: "生成智能回归建议" }),
+  ).toBeDisabled();
+  expect(screen.queryByRole("button", { name: "停止执行" })).toBeNull();
+  cleanup();
+  render(
+    <V030AuxiliaryReportSelector reportId={23} analysisStatus="completed" />,
+  );
+  fireEvent.click(await screen.findByRole("button", { name: "停止执行" }));
+  await waitFor(() => expect(active?.stopping).toBe(true));
+  expect(
+    mock.mock.calls.filter(([, init]) => init?.method === "POST"),
+  ).toHaveLength(1);
+});
+
+test("T24 incomplete main report snapshot blocks generation", async () => {
+  const mock = vi.fn(async (input: RequestInfo | URL) => {
+    const url = String(input);
+    return new Response(
+      JSON.stringify(
+        url.endsWith("/state")
+          ? { enabled: true, can_enable: true }
+          : url.endsWith("/active-invocation")
+            ? { active: null }
+            : url.endsWith("/current")
+              ? { project_id: 1, result: null }
+              : { items: [] },
+      ),
+    );
+  });
+  vi.stubGlobal("fetch", mock);
+  const broken = factReport();
+  broken.snapshot = { ...broken.snapshot, modules: undefined! };
+  render(
+    <V030AuxiliaryReportSelector
+      reportId={23}
+      analysisStatus="completed"
+      mainReport={broken}
+    />,
+  );
+  expect(
+    await screen.findByText("主报告缺少完整有效事实快照，请重新生成最终报告"),
+  ).toBeVisible();
+  const button = screen.getByRole("button", { name: "生成智能回归建议" });
+  expect(button).toBeDisabled();
+  fireEvent.click(button);
+  expect(
+    mock.mock.calls.every(([url]) => !String(url).endsWith("/repeat-info")),
+  ).toBe(true);
 });

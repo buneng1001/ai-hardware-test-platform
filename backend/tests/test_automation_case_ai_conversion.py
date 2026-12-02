@@ -307,16 +307,22 @@ def test_ai_conversion_freezes_context_and_fingerprint_between_runs(client, monk
 
     version_id = create_version_with_source_cases(client)
     assert client.patch(f"/api/product-versions/{version_id}", json={"ai_context": "旧版说明"}).status_code == 200
+    project_id = client.get(f"/api/product-versions/{version_id}").json()["project_id"]
+    profile_url = f"/api/projects/{project_id}/product-profile"
+    assert client.put(profile_url, json={"physical_keys": 3}).status_code == 200
     fingerprints = []
     contexts = []
+    profiles = []
 
     class SnapshotAdapter(DecisionAdapter):
         def generate_json(self, **kwargs):
             evidence = json.loads(kwargs["evidence_json"])
             contexts.append(evidence["ai_context"])
+            profiles.append(evidence["product_profile"]["physical_keys"])
             fingerprints.append(get_active_invocation().active.input_fingerprint)
             if self.calls == 0:
-                # Saving a new version context mid-run must not mutate later batches.
+                # Saving new project and version context mid-run must not mutate later batches.
+                assert client.put(profile_url, json={"physical_keys": 8}).status_code == 200
                 assert (
                     client.patch(f"/api/product-versions/{version_id}", json={"ai_context": "新版说明"}).status_code
                     == 200
@@ -332,6 +338,7 @@ def test_ai_conversion_freezes_context_and_fingerprint_between_runs(client, monk
     first = client.post(f"/api/product-versions/{version_id}/automation-test-case-conversions/ai", json={"mode": "all"})
     assert first.status_code == 201
     assert contexts == ["旧版说明", "旧版说明"]
+    assert profiles == [3, 3]
     assert fingerprints[0] == fingerprints[1]
 
     second = client.post(
@@ -339,6 +346,7 @@ def test_ai_conversion_freezes_context_and_fingerprint_between_runs(client, monk
     )
     assert second.status_code == 201
     assert contexts[2:] == ["新版说明", "新版说明"]
+    assert profiles[2:] == [8, 8]
     assert fingerprints[2] != fingerprints[0]
 
 

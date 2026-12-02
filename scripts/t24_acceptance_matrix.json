@@ -47,26 +47,29 @@
     "spec": ".scratch/ai-task-management/spec.md",
     "tests": [
       "frontend/src/AiGlobalSwitch.test.tsx::关闭时存在活动调用只显示双选项；确认停止后等待活动调用结束"
-    ],
-    "gap": "需实机验证取消关闭后无二次弹窗"
+    ]
   },
   {
     "id": "A07",
     "title": "业务入口局部取消",
     "spec": ".scratch/ai-task-management/spec.md",
     "tests": [
-      "backend/tests/test_ai_invocation_api.py::test_cancel_while_transport_blocked_keeps_lease_and_discards_late_result"
-    ],
-    "gap": "组件与服务端状态联动需人工核实"
+      "backend/tests/test_ai_invocation_api.py::test_cancel_while_transport_blocked_keeps_lease_and_discards_late_result",
+      "backend/tests/test_t05_report_ai_gate.py::test_cancel_while_model_waits_preserves_old_success_and_global_lock",
+      "frontend/src/V020ReportAnalysis.test.tsx::报告 AI 正在执行时允许就地取消，并显示正在停止状态",
+      "backend/tests/test_ai_invocation_api.py::test_atomic_cross_project_admission_cancel_and_config_lock"
+    ]
   },
   {
     "id": "A08",
     "title": "取消迟到响应",
     "spec": ".scratch/ai-task-management/spec.md",
     "tests": [
-      "backend/tests/test_ai_invocation_api.py::test_cancel_while_transport_blocked_keeps_lease_and_discards_late_result"
-    ],
-    "gap": "组件与服务端状态联动需人工核实"
+      "backend/tests/test_ai_invocation_api.py::test_cancel_while_transport_blocked_keeps_lease_and_discards_late_result",
+      "backend/tests/test_t05_report_ai_gate.py::test_cancel_while_model_waits_preserves_old_success_and_global_lock",
+      "frontend/src/V020ReportAnalysis.test.tsx::报告 AI 正在执行时允许就地取消，并显示正在停止状态",
+      "backend/tests/test_ai_invocation_api.py::test_atomic_cross_project_admission_cancel_and_config_lock"
+    ]
   },
   {
     "id": "A09",
@@ -82,63 +85,64 @@
     "title": "正式配置保存冲突",
     "spec": ".scratch/ai-task-management/spec.md",
     "tests": [
-      "backend/tests/test_ai_invocation_api.py::test_atomic_cross_project_admission_cancel_and_config_lock"
-    ],
-    "gap": "正式配置冲突双选项完整 UI 操作未单独证实"
+      "backend/tests/test_ai_invocation_api.py::test_atomic_cross_project_admission_cancel_and_config_lock",
+      "frontend/src/V020AiConfigSnapshot.test.tsx::正式配置保存遇到活动 AI 调用时显示双选项且取消不触发停止或保存"
+    ]
   },
   {
     "id": "A11",
     "title": "取消本次配置修改",
     "spec": ".scratch/ai-task-management/spec.md",
     "tests": [
-      "backend/tests/test_ai_invocation_api.py::test_atomic_cross_project_admission_cancel_and_config_lock"
-    ],
-    "gap": "正式配置冲突双选项完整 UI 操作未单独证实"
+      "backend/tests/test_ai_invocation_api.py::test_atomic_cross_project_admission_cancel_and_config_lock",
+      "frontend/src/V020AiConfigSnapshot.test.tsx::正式配置保存遇到活动 AI 调用时显示双选项且取消不触发停止或保存"
+    ]
   },
   {
     "id": "A12",
     "title": "配置冲突时停止",
     "spec": ".scratch/ai-task-management/spec.md",
     "tests": [
-      "backend/tests/test_ai_invocation_api.py::test_atomic_cross_project_admission_cancel_and_config_lock"
-    ],
-    "gap": "正式配置冲突双选项完整 UI 操作未单独证实"
+      "backend/tests/test_ai_invocation_api.py::test_atomic_cross_project_admission_cancel_and_config_lock",
+      "backend/tests/test_ai_invocation_api.py::test_stop_and_disable_keeps_invocation_lock_until_local_finish",
+      "frontend/src/V020AiConfigSnapshot.test.tsx::正式配置保存遇到活动 AI 调用时显示双选项且取消不触发停止或保存"
+    ]
   },
   {
     "id": "A13",
     "title": "相同条件重复执行（通用业务）",
     "spec": ".scratch/ai-task-management/spec.md",
     "tests": [
-      "backend/tests/test_automation_case_ai_conversion.py::test_t07_repeat_conversion_requires_confirmation_and_preserves_or_replaces"
-    ],
-    "gap": "默认复选框与完整入口 UI 需验证"
+      "backend/tests/test_automation_case_ai_conversion.py::test_t07_repeat_conversion_requires_confirmation_and_preserves_or_replaces",
+      "frontend/src/V020ReportAnalysis.test.tsx::T07 同输入报告再运行先确认，默认保留旧结果"
+    ]
   },
   {
     "id": "A14",
     "title": "运行中重复执行并取消",
     "spec": ".scratch/ai-task-management/spec.md",
     "tests": [
-      "frontend/src/V030AuxiliaryReportSelector.test.tsx::running repeat cancels the exact invocation and waits before sending a new AI request"
-    ],
-    "gap": "当前证据为 08 特例，通用重复调用需补测"
+      "frontend/src/V030AuxiliaryReportSelector.test.tsx::running repeat cancels the exact invocation and waits before sending a new AI request",
+      "frontend/src/V020ReportAnalysis.test.tsx::T24 running report repeat cancellation leaves active operation untouched"
+    ]
   },
   {
     "id": "A15",
     "title": "运行中重复执行（通用业务）",
     "spec": ".scratch/ai-task-management/spec.md",
     "tests": [
-      "frontend/src/V030AuxiliaryReportSelector.test.tsx::running repeat cancels the exact invocation and waits before sending a new AI request"
-    ],
-    "gap": "当前证据为 08 特例，通用重复调用需补测"
+      "frontend/src/V030AuxiliaryReportSelector.test.tsx::running repeat cancels the exact invocation and waits before sending a new AI request",
+      "frontend/src/V020ReportAnalysis.test.tsx::T24 report rerun waits for the exact old invocation before starting with overwrite off"
+    ]
   },
   {
     "id": "A16",
     "title": "单次请求中断",
     "spec": ".scratch/ai-task-management/spec.md",
     "tests": [
-      "frontend/src/V030CheckpointResume.test.tsx::T08 无检查点时直接重试，不显示续做弹窗"
-    ],
-    "gap": "单次请求中断完整链路需补测"
+      "frontend/src/V030CheckpointResume.test.tsx::T08 无检查点时直接重试，不显示续做弹窗",
+      "backend/tests/test_t04_diagnosis_gate.py::test_t24_interrupted_single_request_and_failed_retry_start_fresh"
+    ]
   },
   {
     "id": "A17",
@@ -162,18 +166,22 @@
     "title": "传输层无法立即中断",
     "spec": ".scratch/ai-task-management/spec.md",
     "tests": [
-      "backend/tests/test_ai_invocation_api.py::test_cancel_while_transport_blocked_keeps_lease_and_discards_late_result"
-    ],
-    "gap": "组件与服务端状态联动需人工核实"
+      "backend/tests/test_ai_invocation_api.py::test_cancel_while_transport_blocked_keeps_lease_and_discards_late_result",
+      "backend/tests/test_t05_report_ai_gate.py::test_cancel_while_model_waits_preserves_old_success_and_global_lock",
+      "frontend/src/V020ReportAnalysis.test.tsx::报告 AI 正在执行时允许就地取消，并显示正在停止状态",
+      "backend/tests/test_ai_invocation_api.py::test_atomic_cross_project_admission_cancel_and_config_lock"
+    ]
   },
   {
     "id": "A20",
     "title": "取消收尾期间再次发起 AI 操作",
     "spec": ".scratch/ai-task-management/spec.md",
     "tests": [
-      "backend/tests/test_ai_invocation_api.py::test_cancel_while_transport_blocked_keeps_lease_and_discards_late_result"
-    ],
-    "gap": "组件与服务端状态联动需人工核实"
+      "backend/tests/test_ai_invocation_api.py::test_cancel_while_transport_blocked_keeps_lease_and_discards_late_result",
+      "backend/tests/test_t05_report_ai_gate.py::test_cancel_while_model_waits_preserves_old_success_and_global_lock",
+      "frontend/src/V020ReportAnalysis.test.tsx::报告 AI 正在执行时允许就地取消，并显示正在停止状态",
+      "backend/tests/test_ai_invocation_api.py::test_atomic_cross_project_admission_cancel_and_config_lock"
+    ]
   },
   {
     "id": "A21",
@@ -181,9 +189,9 @@
     "spec": ".scratch/ai-task-management/spec.md",
     "tests": [
       "backend/tests/test_automation_case_ai_conversion.py::test_ai_disabled_rejects_model_but_allows_rules",
-      "backend/tests/test_t05_report_ai_gate.py::test_ai_off_does_not_block_fact_report_and_retry_is_gated"
-    ],
-    "gap": "关闭 AI 时人工测试和确定性检查同场景需补测"
+      "backend/tests/test_t05_report_ai_gate.py::test_ai_off_does_not_block_fact_report_and_retry_is_gated",
+      "backend/tests/test_v020_fixed_sample_acceptance.py::test_v020_fixed_sample_covers_migrations_api_fallbacks_reports_and_trends"
+    ]
   },
   {
     "id": "A22",
@@ -200,18 +208,22 @@
     "title": "页面或项目切换、浏览器刷新",
     "spec": ".scratch/ai-task-management/spec.md",
     "tests": [
-      "frontend/src/V030ReportTaskMonitor.test.tsx::后台任务默认收起，完成通知跳转到同一份报告的 AI 分析入口"
-    ],
-    "gap": "真实浏览器刷新及跨项目切换需验证"
+      "frontend/src/V030ReportTaskMonitor.test.tsx::后台任务默认收起，完成通知跳转到同一份报告的 AI 分析入口",
+      "scripts/t24_browser_smoke.mjs::reload_switch_and_cancel",
+      "frontend/src/V030AuxiliaryReportSelector.test.tsx::T24 regression remount and project switch recover active state without another generation",
+      "frontend/src/RunDetail.diagnosis.test.tsx::returning to a running diagnosis shows scoped activity and local stop without restarting",
+      "frontend/src/V020ReportAnalysis.test.tsx::关闭报告预览后工作区持续刷新，重新查看不会停留在旧状态"
+    ]
   },
   {
     "id": "A24",
     "title": "无检查点的失败或取消",
     "spec": ".scratch/ai-task-management/spec.md",
     "tests": [
-      "frontend/src/V030CheckpointResume.test.tsx::T08 无检查点时直接重试，不显示续做弹窗"
-    ],
-    "gap": "单次请求中断完整链路需补测"
+      "frontend/src/V030CheckpointResume.test.tsx::T08 无检查点时直接重试，不显示续做弹窗",
+      "backend/tests/test_t04_diagnosis_gate.py::test_t24_interrupted_single_request_and_failed_retry_start_fresh",
+      "backend/tests/test_t08_checkpoint_resume.py::test_t24_cancel_before_first_checkpoint_requires_fresh_start"
+    ]
   },
   {
     "id": "A25",
@@ -219,27 +231,32 @@
     "spec": ".scratch/ai-task-management/spec.md",
     "tests": [
       "backend/tests/test_t05_report_ai_gate.py::test_t07_failed_rerun_preserves_active_output_and_fact_snapshot",
-      "backend/tests/test_automation_case_ai_conversion.py::test_t07_failed_database_save_rolls_back_candidate_overwrite"
-    ],
-    "gap": "所有异常类型与所有业务入口组合未穷尽"
+      "backend/tests/test_automation_case_ai_conversion.py::test_t07_failed_database_save_rolls_back_candidate_overwrite",
+      "backend/tests/test_t05_report_ai_gate.py::test_t24_explicit_report_overwrite_preserves_previous_on_fault",
+      "backend/tests/test_t05_report_ai_gate.py::test_cancel_while_model_waits_preserves_old_success_and_global_lock",
+      "backend/tests/test_t04_diagnosis_gate.py::test_t07_diagnosis_repeat_confirmation_and_atomic_overwrite",
+      "backend/tests/test_automation_case_ai_conversion.py::test_t07_failed_second_conversion_batch_keeps_prior_results",
+      "backend/tests/test_automation_case_ai_conversion.py::test_t07_cancelled_repeated_conversion_preserves_prior_results",
+      "backend/tests/test_t05_report_ai_gate.py::test_t07_report_repeat_info_and_successful_atomic_overwrite"
+    ]
   },
   {
     "id": "A26",
     "title": "独立模型连接测试",
     "spec": ".scratch/ai-task-management/spec.md",
     "tests": [
-      "backend/tests/test_ai_config_snapshot_api.py::test_testing_another_model_never_switches_or_invalidates_formal_selection"
-    ],
-    "gap": "活动调用中目录刷新和连接失败组合需补测"
+      "backend/tests/test_ai_config_snapshot_api.py::test_testing_another_model_never_switches_or_invalidates_formal_selection",
+      "backend/tests/test_ai_invocation_api.py::test_t24_independent_model_testing_and_catalog_refresh_during_active_lease"
+    ]
   },
   {
     "id": "A27",
     "title": "连接测试失败与目录刷新",
     "spec": ".scratch/ai-task-management/spec.md",
     "tests": [
-      "backend/tests/test_ai_config_snapshot_api.py::test_testing_another_model_never_switches_or_invalidates_formal_selection"
-    ],
-    "gap": "活动调用中目录刷新和连接失败组合需补测"
+      "backend/tests/test_ai_config_snapshot_api.py::test_testing_another_model_never_switches_or_invalidates_formal_selection",
+      "backend/tests/test_ai_invocation_api.py::test_t24_independent_model_testing_and_catalog_refresh_during_active_lease"
+    ]
   },
   {
     "id": "A28",
@@ -266,9 +283,12 @@
     "tests": [
       "backend/tests/test_t16_current_regression.py::test_project_current_repeat_and_refresh",
       "backend/tests/test_t16_current_regression.py::test_failed_save_keeps_current_and_invalid_ai_falls_back_to_inherited_result",
-      "backend/tests/test_t16_current_regression.py::test_cancel_before_commit_keeps_old_and_blocks_concurrent_call"
-    ],
-    "gap": "完整 UI/结构校验/保存异常组合需补测"
+      "backend/tests/test_t16_current_regression.py::test_cancel_before_commit_keeps_old_and_blocks_concurrent_call",
+      "backend/tests/test_t16_current_regression.py::test_t24_failed_regeneration_keeps_applied_assets_and_allows_successful_retry",
+      "frontend/src/V030AuxiliaryReportSelector.test.tsx::same-input confirmation and a failed regeneration preserve the previous complete result",
+      "frontend/src/V030RegressionResult.test.tsx::T17 identical current invocation preserves selection and a new invocation resets it",
+      "frontend/src/V030AuxiliaryReportSelector.test.tsx::running repeat cancels the exact invocation and waits before sending a new AI request"
+    ]
   },
   {
     "id": "P01",
@@ -327,26 +347,25 @@
     "spec": ".scratch/product-profile/spec.md",
     "tests": [
       "backend/tests/test_t05_report_ai_gate.py::test_success_snapshot_is_frozen_and_new_version_context_changes_fingerprint"
-    ],
-    "gap": "画像专属历史快照与运行期变更组合需补测"
+    ]
   },
   {
     "id": "P08",
     "title": "项目隔离与版本共享",
     "spec": ".scratch/product-profile/spec.md",
     "tests": [
-      "backend/tests/test_project_workspace_api.py::test_product_profile_update_is_isolated_and_validates_legacy_null_and_limits"
-    ],
-    "gap": "全局开关和版本共享组合需补测"
+      "backend/tests/test_project_workspace_api.py::test_product_profile_update_is_isolated_and_validates_legacy_null_and_limits",
+      "backend/tests/test_ai_invocation_api.py::test_t24_profile_and_context_saves_do_not_admit_model_calls"
+    ]
   },
   {
     "id": "P09",
     "title": "AI 关闭时编辑",
     "spec": ".scratch/product-profile/spec.md",
     "tests": [
-      "backend/tests/test_project_workspace_api.py::test_product_profile_update_is_isolated_and_validates_legacy_null_and_limits"
-    ],
-    "gap": "全局开关和版本共享组合需补测"
+      "backend/tests/test_project_workspace_api.py::test_product_profile_update_is_isolated_and_validates_legacy_null_and_limits",
+      "backend/tests/test_ai_invocation_api.py::test_t24_profile_and_context_saves_do_not_admit_model_calls"
+    ]
   },
   {
     "id": "P10",
@@ -362,18 +381,20 @@
     "title": "运行中修改画像",
     "spec": ".scratch/product-profile/spec.md",
     "tests": [
-      "backend/tests/test_t05_report_ai_gate.py::test_success_snapshot_is_frozen_and_new_version_context_changes_fingerprint"
-    ],
-    "gap": "画像专属历史快照与运行期变更组合需补测"
+      "backend/tests/test_t05_report_ai_gate.py::test_success_snapshot_is_frozen_and_new_version_context_changes_fingerprint",
+      "backend/tests/test_automation_case_ai_conversion.py::test_ai_conversion_freezes_context_and_fingerprint_between_runs",
+      "backend/tests/test_t05_report_ai_gate.py::test_cancel_while_model_waits_preserves_old_success_and_global_lock",
+      "frontend/src/ProductProfileFields.test.tsx::从更多菜单编辑 null 画像，取消不发请求；保存才调用指定项目 API"
+    ]
   },
   {
     "id": "P12",
     "title": "下一次调用生效",
     "spec": ".scratch/product-profile/spec.md",
     "tests": [
-      "backend/tests/test_t05_report_ai_gate.py::test_success_snapshot_is_frozen_and_new_version_context_changes_fingerprint"
-    ],
-    "gap": "画像专属历史快照与运行期变更组合需补测"
+      "backend/tests/test_t05_report_ai_gate.py::test_success_snapshot_is_frozen_and_new_version_context_changes_fingerprint",
+      "backend/tests/test_automation_case_ai_conversion.py::test_ai_conversion_freezes_context_and_fingerprint_between_runs"
+    ]
   },
   {
     "id": "P13",
@@ -381,17 +402,16 @@
     "spec": ".scratch/product-profile/spec.md",
     "tests": [
       "backend/tests/test_t05_report_ai_gate.py::test_success_snapshot_is_frozen_and_new_version_context_changes_fingerprint"
-    ],
-    "gap": "画像专属历史快照与运行期变更组合需补测"
+    ]
   },
   {
     "id": "P14",
     "title": "画像变更与续做检查点",
     "spec": ".scratch/product-profile/spec.md",
     "tests": [
-      "backend/tests/test_t05_report_ai_gate.py::test_success_snapshot_is_frozen_and_new_version_context_changes_fingerprint"
-    ],
-    "gap": "画像专属历史快照与运行期变更组合需补测"
+      "backend/tests/test_t05_report_ai_gate.py::test_success_snapshot_is_frozen_and_new_version_context_changes_fingerprint",
+      "backend/tests/test_t08_checkpoint_resume.py::test_t24_profile_change_invalidates_old_conversion_checkpoint"
+    ]
   },
   {
     "id": "P15",
@@ -418,8 +438,7 @@
     "tests": [
       "backend/tests/test_project_workspace_api.py::test_version_ai_context_isolated_and_limit",
       "frontend/src/V020RequirementsScreen.test.tsx::说明保存、撤销修改与版本隔离"
-    ],
-    "gap": "真实刷新、描述独立与空值组合需人工核实"
+    ]
   },
   {
     "id": "R03-02",
@@ -428,8 +447,7 @@
     "tests": [
       "backend/tests/test_project_workspace_api.py::test_version_ai_context_isolated_and_limit",
       "frontend/src/V020RequirementsScreen.test.tsx::说明保存、撤销修改与版本隔离"
-    ],
-    "gap": "真实刷新、描述独立与空值组合需人工核实"
+    ]
   },
   {
     "id": "R03-03",
@@ -438,8 +456,7 @@
     "tests": [
       "backend/tests/test_project_workspace_api.py::test_version_ai_context_isolated_and_limit",
       "frontend/src/V020RequirementsScreen.test.tsx::说明保存、撤销修改与版本隔离"
-    ],
-    "gap": "真实刷新、描述独立与空值组合需人工核实"
+    ]
   },
   {
     "id": "R03-04",
@@ -448,8 +465,7 @@
     "tests": [
       "backend/tests/test_project_workspace_api.py::test_version_ai_context_isolated_and_limit",
       "frontend/src/V020RequirementsScreen.test.tsx::说明保存、撤销修改与版本隔离"
-    ],
-    "gap": "真实刷新、描述独立与空值组合需人工核实"
+    ]
   },
   {
     "id": "R03-05",
@@ -458,8 +474,7 @@
     "tests": [
       "backend/tests/test_project_workspace_api.py::test_version_ai_context_isolated_and_limit",
       "frontend/src/V020RequirementsScreen.test.tsx::说明保存、撤销修改与版本隔离"
-    ],
-    "gap": "真实刷新、描述独立与空值组合需人工核实"
+    ]
   },
   {
     "id": "R03-06",
@@ -468,8 +483,7 @@
     "tests": [
       "backend/tests/test_project_workspace_api.py::test_version_ai_context_isolated_and_limit",
       "frontend/src/V020RequirementsScreen.test.tsx::说明保存、撤销修改与版本隔离"
-    ],
-    "gap": "真实刷新、描述独立与空值组合需人工核实"
+    ]
   },
   {
     "id": "R03-07",
@@ -485,9 +499,9 @@
     "spec": ".scratch/requirement-analysis-ui/spec.md",
     "tests": [
       "backend/tests/test_automation_case_ai_conversion.py::test_ai_conversion_freezes_context_and_fingerprint_between_runs",
-      "backend/tests/test_t05_report_ai_gate.py::test_success_snapshot_is_frozen_and_new_version_context_changes_fingerprint"
-    ],
-    "gap": "智能回归与未来入口的全覆盖需补测"
+      "backend/tests/test_t05_report_ai_gate.py::test_success_snapshot_is_frozen_and_new_version_context_changes_fingerprint",
+      "backend/tests/test_t15_intelligent_regression.py::test_only_ambiguous_recommendation_uses_scoped_incremental_ai_and_detail_generation"
+    ]
   },
   {
     "id": "R03-09",
@@ -495,18 +509,19 @@
     "spec": ".scratch/requirement-analysis-ui/spec.md",
     "tests": [
       "backend/tests/test_automation_case_ai_conversion.py::test_ai_conversion_freezes_context_and_fingerprint_between_runs",
-      "backend/tests/test_t05_report_ai_gate.py::test_success_snapshot_is_frozen_and_new_version_context_changes_fingerprint"
-    ],
-    "gap": "智能回归与未来入口的全覆盖需补测"
+      "backend/tests/test_t05_report_ai_gate.py::test_success_snapshot_is_frozen_and_new_version_context_changes_fingerprint",
+      "backend/tests/test_t15_intelligent_regression.py::test_only_ambiguous_recommendation_uses_scoped_incremental_ai_and_detail_generation",
+      "backend/tests/test_t04_diagnosis_gate.py::test_unbound_collection_run_does_not_borrow_another_versions_context"
+    ]
   },
   {
     "id": "R03-10",
     "title": "保存不触发 AI",
     "spec": ".scratch/requirement-analysis-ui/spec.md",
     "tests": [
-      "backend/tests/test_project_workspace_api.py::test_version_ai_context_isolated_and_limit"
-    ],
-    "gap": "双 AI 状态下无调用副作用需补测"
+      "backend/tests/test_project_workspace_api.py::test_version_ai_context_isolated_and_limit",
+      "backend/tests/test_ai_invocation_api.py::test_t24_profile_and_context_saves_do_not_admit_model_calls"
+    ]
   },
   {
     "id": "R03-11",
@@ -555,99 +570,131 @@
     "title": "占位入口呈现",
     "spec": ".scratch/ai-risk-review-placeholder/spec.md",
     "tests": [
-      "frontend/src/V020RequirementsScreen.test.tsx::需求与风险占位只提示开发中，无文件选择、AI 请求或审核发布入口"
-    ],
-    "gap": "组件占位契约有证据，完整路由/运行状态/持久数据副作用需逐项人工核实"
+      "frontend/src/V020RequirementsScreen.test.tsx::需求与风险占位只提示开发中，无文件选择、AI 请求或审核发布入口",
+      "frontend/src/V020PrototypeWorkspace.test.tsx::T24 placeholders repeat without writes and do not expose review or publish routes (disabled)",
+      "frontend/src/V020PrototypeWorkspace.test.tsx::T24 placeholders repeat without writes and do not expose review or publish routes (enabled)",
+      "frontend/src/V020PrototypeWorkspace.test.tsx::T24 placeholders repeat without writes and do not expose review or publish routes (occupied)",
+      "backend/tests/test_disabled_case_services.py::test_requirement_and_case_generation_services_are_explicitly_disabled"
+    ]
   },
   {
     "id": "R04-02",
     "title": "占位入口提示",
     "spec": ".scratch/ai-risk-review-placeholder/spec.md",
     "tests": [
-      "frontend/src/V020RequirementsScreen.test.tsx::需求与风险占位只提示开发中，无文件选择、AI 请求或审核发布入口"
-    ],
-    "gap": "组件占位契约有证据，完整路由/运行状态/持久数据副作用需逐项人工核实"
+      "frontend/src/V020RequirementsScreen.test.tsx::需求与风险占位只提示开发中，无文件选择、AI 请求或审核发布入口",
+      "frontend/src/V020PrototypeWorkspace.test.tsx::T24 placeholders repeat without writes and do not expose review or publish routes (disabled)",
+      "frontend/src/V020PrototypeWorkspace.test.tsx::T24 placeholders repeat without writes and do not expose review or publish routes (enabled)",
+      "frontend/src/V020PrototypeWorkspace.test.tsx::T24 placeholders repeat without writes and do not expose review or publish routes (occupied)",
+      "backend/tests/test_disabled_case_services.py::test_requirement_and_case_generation_services_are_explicitly_disabled"
+    ]
   },
   {
     "id": "R04-03",
     "title": "AI 状态无关",
     "spec": ".scratch/ai-risk-review-placeholder/spec.md",
     "tests": [
-      "frontend/src/V020RequirementsScreen.test.tsx::需求与风险占位只提示开发中，无文件选择、AI 请求或审核发布入口"
-    ],
-    "gap": "组件占位契约有证据，完整路由/运行状态/持久数据副作用需逐项人工核实"
+      "frontend/src/V020RequirementsScreen.test.tsx::需求与风险占位只提示开发中，无文件选择、AI 请求或审核发布入口",
+      "frontend/src/V020PrototypeWorkspace.test.tsx::T24 placeholders repeat without writes and do not expose review or publish routes (disabled)",
+      "frontend/src/V020PrototypeWorkspace.test.tsx::T24 placeholders repeat without writes and do not expose review or publish routes (enabled)",
+      "frontend/src/V020PrototypeWorkspace.test.tsx::T24 placeholders repeat without writes and do not expose review or publish routes (occupied)",
+      "backend/tests/test_disabled_case_services.py::test_requirement_and_case_generation_services_are_explicitly_disabled"
+    ]
   },
   {
     "id": "R04-04",
     "title": "无伪造结果",
     "spec": ".scratch/ai-risk-review-placeholder/spec.md",
     "tests": [
-      "frontend/src/V020RequirementsScreen.test.tsx::需求与风险占位只提示开发中，无文件选择、AI 请求或审核发布入口"
-    ],
-    "gap": "组件占位契约有证据，完整路由/运行状态/持久数据副作用需逐项人工核实"
+      "frontend/src/V020RequirementsScreen.test.tsx::需求与风险占位只提示开发中，无文件选择、AI 请求或审核发布入口",
+      "frontend/src/V020PrototypeWorkspace.test.tsx::T24 placeholders repeat without writes and do not expose review or publish routes (disabled)",
+      "frontend/src/V020PrototypeWorkspace.test.tsx::T24 placeholders repeat without writes and do not expose review or publish routes (enabled)",
+      "frontend/src/V020PrototypeWorkspace.test.tsx::T24 placeholders repeat without writes and do not expose review or publish routes (occupied)",
+      "backend/tests/test_disabled_case_services.py::test_requirement_and_case_generation_services_are_explicitly_disabled"
+    ]
   },
   {
     "id": "R04-05",
     "title": "现有报告回归",
     "spec": ".scratch/ai-risk-review-placeholder/spec.md",
     "tests": [
-      "backend/tests/test_report_lifecycle_api.py::test_online_report_lifecycle_attachment_cleanup_and_history"
-    ],
-    "gap": "风险提示完整交互需人工核实"
+      "backend/tests/test_report_lifecycle_api.py::test_online_report_lifecycle_attachment_cleanup_and_history",
+      "frontend/src/V020ReportAnalysis.test.tsx::AI 分析失败时展示接口原因，并支持单独重试成功",
+      "frontend/src/V020ReportAnalysis.test.tsx::T07 同输入报告再运行先确认，默认保留旧结果",
+      "frontend/src/V020ReportAnalysis.test.tsx::专业测试分析按优先级合并缺口风险和测试方向，历史格式保持兼容"
+    ]
   },
   {
     "id": "R05-01",
     "title": "入口与分区呈现",
     "spec": ".scratch/intelligent-case-recommendation-placeholder/spec.md",
     "tests": [
-      "frontend/src/V020RequirementsScreen.test.tsx::需求与风险占位只提示开发中，无文件选择、AI 请求或审核发布入口"
-    ],
-    "gap": "组件占位契约有证据，完整路由/运行状态/持久数据副作用需逐项人工核实"
+      "frontend/src/V020RequirementsScreen.test.tsx::需求与风险占位只提示开发中，无文件选择、AI 请求或审核发布入口",
+      "frontend/src/V020PrototypeWorkspace.test.tsx::T24 placeholders repeat without writes and do not expose review or publish routes (disabled)",
+      "frontend/src/V020PrototypeWorkspace.test.tsx::T24 placeholders repeat without writes and do not expose review or publish routes (enabled)",
+      "frontend/src/V020PrototypeWorkspace.test.tsx::T24 placeholders repeat without writes and do not expose review or publish routes (occupied)",
+      "backend/tests/test_disabled_case_services.py::test_requirement_and_case_generation_services_are_explicitly_disabled"
+    ]
   },
   {
     "id": "R05-02",
     "title": "点击提示",
     "spec": ".scratch/intelligent-case-recommendation-placeholder/spec.md",
     "tests": [
-      "frontend/src/V020RequirementsScreen.test.tsx::需求与风险占位只提示开发中，无文件选择、AI 请求或审核发布入口"
-    ],
-    "gap": "组件占位契约有证据，完整路由/运行状态/持久数据副作用需逐项人工核实"
+      "frontend/src/V020RequirementsScreen.test.tsx::需求与风险占位只提示开发中，无文件选择、AI 请求或审核发布入口",
+      "frontend/src/V020PrototypeWorkspace.test.tsx::T24 placeholders repeat without writes and do not expose review or publish routes (disabled)",
+      "frontend/src/V020PrototypeWorkspace.test.tsx::T24 placeholders repeat without writes and do not expose review or publish routes (enabled)",
+      "frontend/src/V020PrototypeWorkspace.test.tsx::T24 placeholders repeat without writes and do not expose review or publish routes (occupied)",
+      "backend/tests/test_disabled_case_services.py::test_requirement_and_case_generation_services_are_explicitly_disabled"
+    ]
   },
   {
     "id": "R05-03",
     "title": "AI 开关无关",
     "spec": ".scratch/intelligent-case-recommendation-placeholder/spec.md",
     "tests": [
-      "frontend/src/V020RequirementsScreen.test.tsx::需求与风险占位只提示开发中，无文件选择、AI 请求或审核发布入口"
-    ],
-    "gap": "组件占位契约有证据，完整路由/运行状态/持久数据副作用需逐项人工核实"
+      "frontend/src/V020RequirementsScreen.test.tsx::需求与风险占位只提示开发中，无文件选择、AI 请求或审核发布入口",
+      "frontend/src/V020PrototypeWorkspace.test.tsx::T24 placeholders repeat without writes and do not expose review or publish routes (disabled)",
+      "frontend/src/V020PrototypeWorkspace.test.tsx::T24 placeholders repeat without writes and do not expose review or publish routes (enabled)",
+      "frontend/src/V020PrototypeWorkspace.test.tsx::T24 placeholders repeat without writes and do not expose review or publish routes (occupied)",
+      "backend/tests/test_disabled_case_services.py::test_requirement_and_case_generation_services_are_explicitly_disabled"
+    ]
   },
   {
     "id": "R05-04",
     "title": "活动调用无关",
     "spec": ".scratch/intelligent-case-recommendation-placeholder/spec.md",
     "tests": [
-      "frontend/src/V020RequirementsScreen.test.tsx::需求与风险占位只提示开发中，无文件选择、AI 请求或审核发布入口"
-    ],
-    "gap": "组件占位契约有证据，完整路由/运行状态/持久数据副作用需逐项人工核实"
+      "frontend/src/V020RequirementsScreen.test.tsx::需求与风险占位只提示开发中，无文件选择、AI 请求或审核发布入口",
+      "frontend/src/V020PrototypeWorkspace.test.tsx::T24 placeholders repeat without writes and do not expose review or publish routes (disabled)",
+      "frontend/src/V020PrototypeWorkspace.test.tsx::T24 placeholders repeat without writes and do not expose review or publish routes (enabled)",
+      "frontend/src/V020PrototypeWorkspace.test.tsx::T24 placeholders repeat without writes and do not expose review or publish routes (occupied)",
+      "backend/tests/test_disabled_case_services.py::test_requirement_and_case_generation_services_are_explicitly_disabled"
+    ]
   },
   {
     "id": "R05-05",
     "title": "无业务数据变化",
     "spec": ".scratch/intelligent-case-recommendation-placeholder/spec.md",
     "tests": [
-      "frontend/src/V020RequirementsScreen.test.tsx::需求与风险占位只提示开发中，无文件选择、AI 请求或审核发布入口"
-    ],
-    "gap": "组件占位契约有证据，完整路由/运行状态/持久数据副作用需逐项人工核实"
+      "frontend/src/V020RequirementsScreen.test.tsx::需求与风险占位只提示开发中，无文件选择、AI 请求或审核发布入口",
+      "frontend/src/V020PrototypeWorkspace.test.tsx::T24 placeholders repeat without writes and do not expose review or publish routes (disabled)",
+      "frontend/src/V020PrototypeWorkspace.test.tsx::T24 placeholders repeat without writes and do not expose review or publish routes (enabled)",
+      "frontend/src/V020PrototypeWorkspace.test.tsx::T24 placeholders repeat without writes and do not expose review or publish routes (occupied)",
+      "backend/tests/test_disabled_case_services.py::test_requirement_and_case_generation_services_are_explicitly_disabled"
+    ]
   },
   {
     "id": "R05-06",
     "title": "重复点击与刷新",
     "spec": ".scratch/intelligent-case-recommendation-placeholder/spec.md",
     "tests": [
-      "frontend/src/V020RequirementsScreen.test.tsx::需求与风险占位只提示开发中，无文件选择、AI 请求或审核发布入口"
-    ],
-    "gap": "组件占位契约有证据，完整路由/运行状态/持久数据副作用需逐项人工核实"
+      "frontend/src/V020RequirementsScreen.test.tsx::需求与风险占位只提示开发中，无文件选择、AI 请求或审核发布入口",
+      "frontend/src/V020PrototypeWorkspace.test.tsx::T24 placeholders repeat without writes and do not expose review or publish routes (disabled)",
+      "frontend/src/V020PrototypeWorkspace.test.tsx::T24 placeholders repeat without writes and do not expose review or publish routes (enabled)",
+      "frontend/src/V020PrototypeWorkspace.test.tsx::T24 placeholders repeat without writes and do not expose review or publish routes (occupied)",
+      "backend/tests/test_disabled_case_services.py::test_requirement_and_case_generation_services_are_explicitly_disabled"
+    ]
   },
   {
     "id": "R05-07",
@@ -687,43 +734,59 @@
     "title": "无需求点表、无推荐结果",
     "spec": ".scratch/recommended-case-review-placeholder/spec.md",
     "tests": [
-      "frontend/src/V020RequirementsScreen.test.tsx::需求与风险占位只提示开发中，无文件选择、AI 请求或审核发布入口"
-    ],
-    "gap": "组件占位契约有证据，完整路由/运行状态/持久数据副作用需逐项人工核实"
+      "frontend/src/V020RequirementsScreen.test.tsx::需求与风险占位只提示开发中，无文件选择、AI 请求或审核发布入口",
+      "frontend/src/V020PrototypeWorkspace.test.tsx::T24 placeholders repeat without writes and do not expose review or publish routes (disabled)",
+      "frontend/src/V020PrototypeWorkspace.test.tsx::T24 placeholders repeat without writes and do not expose review or publish routes (enabled)",
+      "frontend/src/V020PrototypeWorkspace.test.tsx::T24 placeholders repeat without writes and do not expose review or publish routes (occupied)",
+      "backend/tests/test_disabled_case_services.py::test_requirement_and_case_generation_services_are_explicitly_disabled"
+    ]
   },
   {
     "id": "R06-02",
     "title": "触发 05 占位入口",
     "spec": ".scratch/recommended-case-review-placeholder/spec.md",
     "tests": [
-      "frontend/src/V020RequirementsScreen.test.tsx::需求与风险占位只提示开发中，无文件选择、AI 请求或审核发布入口"
-    ],
-    "gap": "组件占位契约有证据，完整路由/运行状态/持久数据副作用需逐项人工核实"
+      "frontend/src/V020RequirementsScreen.test.tsx::需求与风险占位只提示开发中，无文件选择、AI 请求或审核发布入口",
+      "frontend/src/V020PrototypeWorkspace.test.tsx::T24 placeholders repeat without writes and do not expose review or publish routes (disabled)",
+      "frontend/src/V020PrototypeWorkspace.test.tsx::T24 placeholders repeat without writes and do not expose review or publish routes (enabled)",
+      "frontend/src/V020PrototypeWorkspace.test.tsx::T24 placeholders repeat without writes and do not expose review or publish routes (occupied)",
+      "backend/tests/test_disabled_case_services.py::test_requirement_and_case_generation_services_are_explicitly_disabled"
+    ]
   },
   {
     "id": "R06-03",
     "title": "不制造空审核页",
     "spec": ".scratch/recommended-case-review-placeholder/spec.md",
     "tests": [
-      "frontend/src/V020RequirementsScreen.test.tsx::需求与风险占位只提示开发中，无文件选择、AI 请求或审核发布入口"
-    ],
-    "gap": "组件占位契约有证据，完整路由/运行状态/持久数据副作用需逐项人工核实"
+      "frontend/src/V020RequirementsScreen.test.tsx::需求与风险占位只提示开发中，无文件选择、AI 请求或审核发布入口",
+      "frontend/src/V020PrototypeWorkspace.test.tsx::T24 placeholders repeat without writes and do not expose review or publish routes (disabled)",
+      "frontend/src/V020PrototypeWorkspace.test.tsx::T24 placeholders repeat without writes and do not expose review or publish routes (enabled)",
+      "frontend/src/V020PrototypeWorkspace.test.tsx::T24 placeholders repeat without writes and do not expose review or publish routes (occupied)",
+      "backend/tests/test_disabled_case_services.py::test_requirement_and_case_generation_services_are_explicitly_disabled"
+    ]
   },
   {
     "id": "R06-04",
     "title": "不产生审核数据",
     "spec": ".scratch/recommended-case-review-placeholder/spec.md",
     "tests": [
-      "frontend/src/V020RequirementsScreen.test.tsx::需求与风险占位只提示开发中，无文件选择、AI 请求或审核发布入口"
-    ],
-    "gap": "组件占位契约有证据，完整路由/运行状态/持久数据副作用需逐项人工核实"
+      "frontend/src/V020RequirementsScreen.test.tsx::需求与风险占位只提示开发中，无文件选择、AI 请求或审核发布入口",
+      "frontend/src/V020PrototypeWorkspace.test.tsx::T24 placeholders repeat without writes and do not expose review or publish routes (disabled)",
+      "frontend/src/V020PrototypeWorkspace.test.tsx::T24 placeholders repeat without writes and do not expose review or publish routes (enabled)",
+      "frontend/src/V020PrototypeWorkspace.test.tsx::T24 placeholders repeat without writes and do not expose review or publish routes (occupied)",
+      "backend/tests/test_disabled_case_services.py::test_requirement_and_case_generation_services_are_explicitly_disabled"
+    ]
   },
   {
     "id": "R06-05",
     "title": "现有自动化历史回归",
     "spec": ".scratch/recommended-case-review-placeholder/spec.md",
-    "tests": [],
-    "gap": "需核实既有转换历史及反馈 UI"
+    "tests": [
+      "frontend/src/V020AutomationCasesFeedback.test.tsx::转换历史展示原始内容、初始转换、用户修改和反馈状态",
+      "frontend/src/V020AutomationCasesFeedback.test.tsx::重新生成后立即变为未校验",
+      "frontend/src/V020AutomationCasesEditing.test.tsx::校验覆盖必填内容并阻止未通过校验的用例加入测试组",
+      "frontend/src/V020AutomationCasesEditing.test.tsx::编辑保存后立即变为未校验并持久化修改内容"
+    ]
   },
   {
     "id": "R06-06",
@@ -739,27 +802,36 @@
     "title": "无 AI 推荐结果",
     "spec": ".scratch/ai-recommendation-publish-placeholder/spec.md",
     "tests": [
-      "frontend/src/V020RequirementsScreen.test.tsx::需求与风险占位只提示开发中，无文件选择、AI 请求或审核发布入口"
-    ],
-    "gap": "组件占位契约有证据，完整路由/运行状态/持久数据副作用需逐项人工核实"
+      "frontend/src/V020RequirementsScreen.test.tsx::需求与风险占位只提示开发中，无文件选择、AI 请求或审核发布入口",
+      "frontend/src/V020PrototypeWorkspace.test.tsx::T24 placeholders repeat without writes and do not expose review or publish routes (disabled)",
+      "frontend/src/V020PrototypeWorkspace.test.tsx::T24 placeholders repeat without writes and do not expose review or publish routes (enabled)",
+      "frontend/src/V020PrototypeWorkspace.test.tsx::T24 placeholders repeat without writes and do not expose review or publish routes (occupied)",
+      "backend/tests/test_disabled_case_services.py::test_requirement_and_case_generation_services_are_explicitly_disabled"
+    ]
   },
   {
     "id": "R07-02",
     "title": "触发 05 占位入口",
     "spec": ".scratch/ai-recommendation-publish-placeholder/spec.md",
     "tests": [
-      "frontend/src/V020RequirementsScreen.test.tsx::需求与风险占位只提示开发中，无文件选择、AI 请求或审核发布入口"
-    ],
-    "gap": "组件占位契约有证据，完整路由/运行状态/持久数据副作用需逐项人工核实"
+      "frontend/src/V020RequirementsScreen.test.tsx::需求与风险占位只提示开发中，无文件选择、AI 请求或审核发布入口",
+      "frontend/src/V020PrototypeWorkspace.test.tsx::T24 placeholders repeat without writes and do not expose review or publish routes (disabled)",
+      "frontend/src/V020PrototypeWorkspace.test.tsx::T24 placeholders repeat without writes and do not expose review or publish routes (enabled)",
+      "frontend/src/V020PrototypeWorkspace.test.tsx::T24 placeholders repeat without writes and do not expose review or publish routes (occupied)",
+      "backend/tests/test_disabled_case_services.py::test_requirement_and_case_generation_services_are_explicitly_disabled"
+    ]
   },
   {
     "id": "R07-03",
     "title": "06 不产生审核结果",
     "spec": ".scratch/ai-recommendation-publish-placeholder/spec.md",
     "tests": [
-      "frontend/src/V020RequirementsScreen.test.tsx::需求与风险占位只提示开发中，无文件选择、AI 请求或审核发布入口"
-    ],
-    "gap": "组件占位契约有证据，完整路由/运行状态/持久数据副作用需逐项人工核实"
+      "frontend/src/V020RequirementsScreen.test.tsx::需求与风险占位只提示开发中，无文件选择、AI 请求或审核发布入口",
+      "frontend/src/V020PrototypeWorkspace.test.tsx::T24 placeholders repeat without writes and do not expose review or publish routes (disabled)",
+      "frontend/src/V020PrototypeWorkspace.test.tsx::T24 placeholders repeat without writes and do not expose review or publish routes (enabled)",
+      "frontend/src/V020PrototypeWorkspace.test.tsx::T24 placeholders repeat without writes and do not expose review or publish routes (occupied)",
+      "backend/tests/test_disabled_case_services.py::test_requirement_and_case_generation_services_are_explicitly_disabled"
+    ]
   },
   {
     "id": "R07-04",
@@ -783,8 +855,12 @@
     "id": "R07-06",
     "title": "自动化候选校验回归",
     "spec": ".scratch/ai-recommendation-publish-placeholder/spec.md",
-    "tests": [],
-    "gap": "需核实候选编辑、校验及历史 UI"
+    "tests": [
+      "frontend/src/V020AutomationCasesFeedback.test.tsx::转换历史展示原始内容、初始转换、用户修改和反馈状态",
+      "frontend/src/V020AutomationCasesFeedback.test.tsx::重新生成后立即变为未校验",
+      "frontend/src/V020AutomationCasesEditing.test.tsx::校验覆盖必填内容并阻止未通过校验的用例加入测试组",
+      "frontend/src/V020AutomationCasesEditing.test.tsx::编辑保存后立即变为未校验并持久化修改内容"
+    ]
   },
   {
     "id": "R07-07",
@@ -799,18 +875,27 @@
     "title": "数据无副作用",
     "spec": ".scratch/ai-recommendation-publish-placeholder/spec.md",
     "tests": [
-      "frontend/src/V020RequirementsScreen.test.tsx::需求与风险占位只提示开发中，无文件选择、AI 请求或审核发布入口"
-    ],
-    "gap": "组件占位契约有证据，完整路由/运行状态/持久数据副作用需逐项人工核实"
+      "frontend/src/V020RequirementsScreen.test.tsx::需求与风险占位只提示开发中，无文件选择、AI 请求或审核发布入口",
+      "frontend/src/V020PrototypeWorkspace.test.tsx::T24 placeholders repeat without writes and do not expose review or publish routes (disabled)",
+      "frontend/src/V020PrototypeWorkspace.test.tsx::T24 placeholders repeat without writes and do not expose review or publish routes (enabled)",
+      "frontend/src/V020PrototypeWorkspace.test.tsx::T24 placeholders repeat without writes and do not expose review or publish routes (occupied)",
+      "backend/tests/test_disabled_case_services.py::test_requirement_and_case_generation_services_are_explicitly_disabled"
+    ]
   },
   {
     "id": "R08-01",
     "title": "无主报告、主报告快照不完整或 AI 总体分析未成功",
     "spec": ".scratch/intelligent-regression-recommendations/spec.md",
     "tests": [
-      "backend/tests/test_t15_intelligent_regression.py::test_main_requires_successful_report_analysis"
-    ],
-    "gap": "入口禁用原因 UI 需核实"
+      "backend/tests/test_t15_intelligent_regression.py::test_main_requires_successful_report_analysis",
+      "frontend/src/V030AuxiliaryReportSelector.test.tsx::T24 regression prerequisite blocks generation (null, not_enabled)",
+      "frontend/src/V030AuxiliaryReportSelector.test.tsx::T24 regression prerequisite blocks generation (23, not_enabled)",
+      "frontend/src/V030AuxiliaryReportSelector.test.tsx::T24 regression prerequisite blocks generation (23, pending)",
+      "frontend/src/V030AuxiliaryReportSelector.test.tsx::T24 regression prerequisite blocks generation (23, failed)",
+      "frontend/src/V030AuxiliaryReportSelector.test.tsx::T24 regression prerequisite blocks generation (23, cancelled)",
+      "frontend/src/V030AuxiliaryReportSelector.test.tsx::T24 incomplete main report snapshot blocks generation",
+      "backend/tests/test_t15_intelligent_regression.py::test_t24_corrupt_main_snapshot_rejected_without_invocation"
+    ]
   },
   {
     "id": "R08-02",
@@ -818,8 +903,7 @@
     "spec": ".scratch/intelligent-regression-recommendations/spec.md",
     "tests": [
       "backend/tests/test_t15_intelligent_regression.py::test_mock_pipeline_inherits_report_recommendations_without_model_calls"
-    ],
-    "gap": "完整输出字段及不选辅助报告语义需核实"
+    ]
   },
   {
     "id": "R08-03",
@@ -858,18 +942,22 @@
     "title": "生成合规 Mock 建议",
     "spec": ".scratch/intelligent-regression-recommendations/spec.md",
     "tests": [
-      "backend/tests/test_t15_intelligent_regression.py::test_mock_pipeline_inherits_report_recommendations_without_model_calls"
-    ],
-    "gap": "完整输出字段及不选辅助报告语义需核实"
+      "backend/tests/test_t15_intelligent_regression.py::test_mock_pipeline_inherits_report_recommendations_without_model_calls",
+      "backend/tests/test_t15_intelligent_regression.py::test_only_ambiguous_recommendation_uses_scoped_incremental_ai_and_detail_generation",
+      "frontend/src/V030RegressionResult.test.tsx::T17 new-case details show concise evidence sources and real report preview errors"
+    ]
   },
   {
     "id": "R08-08",
     "title": "模型输出缺少必填步骤/预期、来源无效、结构不完整",
     "spec": ".scratch/intelligent-regression-recommendations/spec.md",
     "tests": [
-      "backend/tests/test_t16_current_regression.py::test_failed_save_keeps_current_and_invalid_ai_falls_back_to_inherited_result"
-    ],
-    "gap": "新版继承兜底与原 Spec 不发布半成品的边界需核实"
+      "backend/tests/test_t16_current_regression.py::test_failed_save_keeps_current_and_invalid_ai_falls_back_to_inherited_result",
+      "backend/tests/test_t16_current_regression.py::test_t24_failed_regeneration_keeps_applied_assets_and_allows_successful_retry",
+      "frontend/src/V030AuxiliaryReportSelector.test.tsx::same-input confirmation and a failed regeneration preserve the previous complete result",
+      "frontend/src/V030RegressionResult.test.tsx::T17 identical current invocation preserves selection and a new invocation resets it",
+      "frontend/src/V030AuxiliaryReportSelector.test.tsx::running repeat cancels the exact invocation and waits before sending a new AI request"
+    ]
   },
   {
     "id": "R08-09",
@@ -878,8 +966,7 @@
     "tests": [
       "frontend/src/V030RegressionResult.test.tsx::T17 one unified table combines existing and new cases with five independent filters",
       "frontend/src/V030RegressionResult.test.tsx::T17 pagination shows 20 rows and keeps selection when moving between pages"
-    ],
-    "gap": "当前筛选全选/反选的完整组合需核实"
+    ]
   },
   {
     "id": "R08-10",
@@ -943,9 +1030,11 @@
       "backend/tests/test_t16_current_regression.py::test_failed_save_keeps_current_and_invalid_ai_falls_back_to_inherited_result",
       "backend/tests/test_t16_current_regression.py::test_cancel_before_commit_keeps_old_and_blocks_concurrent_call",
       "backend/tests/test_t16_current_regression.py::test_project_current_repeat_and_refresh",
-      "frontend/src/V030AuxiliaryReportSelector.test.tsx::running repeat cancels the exact invocation and waits before sending a new AI request"
-    ],
-    "gap": "超时/截断和新版兜底策略的全部组合需补测"
+      "frontend/src/V030AuxiliaryReportSelector.test.tsx::running repeat cancels the exact invocation and waits before sending a new AI request",
+      "backend/tests/test_t16_current_regression.py::test_t24_failed_regeneration_keeps_applied_assets_and_allows_successful_retry",
+      "frontend/src/V030AuxiliaryReportSelector.test.tsx::same-input confirmation and a failed regeneration preserve the previous complete result",
+      "frontend/src/V030RegressionResult.test.tsx::T17 identical current invocation preserves selection and a new invocation resets it"
+    ]
   },
   {
     "id": "R08-17",
@@ -953,23 +1042,27 @@
     "spec": ".scratch/intelligent-regression-recommendations/spec.md",
     "tests": [
       "frontend/src/V030AuxiliaryReportSelector.test.tsx::AI is mandatory: generation is blocked when global AI is unavailable",
-      "backend/tests/test_t16_current_regression.py::test_cancel_before_commit_keeps_old_and_blocks_concurrent_call"
-    ],
-    "gap": "真实浏览器刷新需补测"
+      "backend/tests/test_t16_current_regression.py::test_cancel_before_commit_keeps_old_and_blocks_concurrent_call",
+      "scripts/t24_browser_smoke.mjs::reload_switch_and_cancel",
+      "frontend/src/V030AuxiliaryReportSelector.test.tsx::T24 regression remount and project switch recover active state without another generation",
+      "frontend/src/V030AuxiliaryReportSelector.test.tsx::running repeat cancels the exact invocation and waits before sending a new AI request"
+    ]
   },
   {
     "id": "R08-18",
     "title": "修改当前版本 `ai_context` 后生成，运行期间再次修改",
     "spec": ".scratch/intelligent-regression-recommendations/spec.md",
-    "tests": [],
-    "gap": "需独立验证回归生成运行期间 ai_context 快照与下一次调用"
+    "tests": [
+      "backend/tests/test_t15_intelligent_regression.py::test_only_ambiguous_recommendation_uses_scoped_incremental_ai_and_detail_generation"
+    ]
   },
   {
     "id": "R08-19",
     "title": "使用 27 寸 4K 与 13 寸笔记本逐项操作",
     "spec": ".scratch/intelligent-regression-recommendations/spec.md",
     "tests": [],
-    "gap": "T25 双设备人工验收"
+    "gap": "T25 专属双设备人工验收，不属于 T24 Mock 执行范围；仍需最终签收。",
+    "owner": "T25"
   },
   {
     "id": "R08-20",
@@ -979,9 +1072,11 @@
       "backend/tests/test_t16_current_regression.py::test_failed_save_keeps_current_and_invalid_ai_falls_back_to_inherited_result",
       "backend/tests/test_t16_current_regression.py::test_cancel_before_commit_keeps_old_and_blocks_concurrent_call",
       "backend/tests/test_t16_current_regression.py::test_project_current_repeat_and_refresh",
-      "frontend/src/V030AuxiliaryReportSelector.test.tsx::running repeat cancels the exact invocation and waits before sending a new AI request"
-    ],
-    "gap": "超时/截断和新版兜底策略的全部组合需补测"
+      "frontend/src/V030AuxiliaryReportSelector.test.tsx::running repeat cancels the exact invocation and waits before sending a new AI request",
+      "backend/tests/test_t16_current_regression.py::test_t24_failed_regeneration_keeps_applied_assets_and_allows_successful_retry",
+      "frontend/src/V030AuxiliaryReportSelector.test.tsx::same-input confirmation and a failed regeneration preserve the previous complete result",
+      "frontend/src/V030RegressionResult.test.tsx::T17 identical current invocation preserves selection and a new invocation resets it"
+    ]
   },
   {
     "id": "R10-01",
@@ -1033,18 +1128,20 @@
     "title": "从自动化用例表点击「来源用例」",
     "spec": ".scratch/source-automation-case-linkage/spec.md",
     "tests": [
-      "backend/tests/test_t23_reverse_relations.py::test_reverse_relation_exact_version_and_read_only"
-    ],
-    "gap": "两个页面真实来源跳转需人工核实"
+      "backend/tests/test_t23_reverse_relations.py::test_reverse_relation_exact_version_and_read_only",
+      "frontend/src/V020AutomationCases.test.tsx::来源跳转按 ID 定位第二页而非同标题记录",
+      "frontend/src/V020AutomationCases.test.tsx::自动化用例表展示真实候选、来源链接和失败行原因"
+    ]
   },
   {
     "id": "R10-07",
     "title": "在测试组自动化列表点击来源链接",
     "spec": ".scratch/source-automation-case-linkage/spec.md",
     "tests": [
-      "backend/tests/test_t23_reverse_relations.py::test_reverse_relation_exact_version_and_read_only"
-    ],
-    "gap": "两个页面真实来源跳转需人工核实"
+      "backend/tests/test_t23_reverse_relations.py::test_reverse_relation_exact_version_and_read_only",
+      "frontend/src/V020TestGroupCases.test.tsx::测试组来源链接定位真实原始 ID，保持九列和原操作",
+      "frontend/src/V020TestGroupCases.test.tsx::测试组详情用一张表列出人工与自动化用例并支持移出"
+    ]
   },
   {
     "id": "R10-08",
@@ -1078,7 +1175,8 @@
     "title": "分别在 27 寸 4K 和 13 寸笔记本进行查看、展开、筛选和导航",
     "spec": ".scratch/source-automation-case-linkage/spec.md",
     "tests": [],
-    "gap": "T25 双设备人工验收"
+    "gap": "T25 专属双设备人工验收，不属于 T24 Mock 执行范围；仍需最终签收。",
+    "owner": "T25"
   },
   {
     "id": "R10-12",
@@ -1094,54 +1192,72 @@
     "title": "入口外观",
     "spec": ".scratch/requirement-import-placeholder/spec.md",
     "tests": [
-      "frontend/src/V020RequirementsScreen.test.tsx::需求与风险占位只提示开发中，无文件选择、AI 请求或审核发布入口"
-    ],
-    "gap": "组件占位契约有证据，完整路由/运行状态/持久数据副作用需逐项人工核实"
+      "frontend/src/V020RequirementsScreen.test.tsx::需求与风险占位只提示开发中，无文件选择、AI 请求或审核发布入口",
+      "frontend/src/V020PrototypeWorkspace.test.tsx::T24 placeholders repeat without writes and do not expose review or publish routes (disabled)",
+      "frontend/src/V020PrototypeWorkspace.test.tsx::T24 placeholders repeat without writes and do not expose review or publish routes (enabled)",
+      "frontend/src/V020PrototypeWorkspace.test.tsx::T24 placeholders repeat without writes and do not expose review or publish routes (occupied)",
+      "backend/tests/test_disabled_case_services.py::test_requirement_and_case_generation_services_are_explicitly_disabled"
+    ]
   },
   {
     "id": "I11-02",
     "title": "点击需求导入",
     "spec": ".scratch/requirement-import-placeholder/spec.md",
     "tests": [
-      "frontend/src/V020RequirementsScreen.test.tsx::需求与风险占位只提示开发中，无文件选择、AI 请求或审核发布入口"
-    ],
-    "gap": "组件占位契约有证据，完整路由/运行状态/持久数据副作用需逐项人工核实"
+      "frontend/src/V020RequirementsScreen.test.tsx::需求与风险占位只提示开发中，无文件选择、AI 请求或审核发布入口",
+      "frontend/src/V020PrototypeWorkspace.test.tsx::T24 placeholders repeat without writes and do not expose review or publish routes (disabled)",
+      "frontend/src/V020PrototypeWorkspace.test.tsx::T24 placeholders repeat without writes and do not expose review or publish routes (enabled)",
+      "frontend/src/V020PrototypeWorkspace.test.tsx::T24 placeholders repeat without writes and do not expose review or publish routes (occupied)",
+      "backend/tests/test_disabled_case_services.py::test_requirement_and_case_generation_services_are_explicitly_disabled"
+    ]
   },
   {
     "id": "I11-03",
     "title": "无文件副作用",
     "spec": ".scratch/requirement-import-placeholder/spec.md",
     "tests": [
-      "frontend/src/V020RequirementsScreen.test.tsx::需求与风险占位只提示开发中，无文件选择、AI 请求或审核发布入口"
-    ],
-    "gap": "组件占位契约有证据，完整路由/运行状态/持久数据副作用需逐项人工核实"
+      "frontend/src/V020RequirementsScreen.test.tsx::需求与风险占位只提示开发中，无文件选择、AI 请求或审核发布入口",
+      "frontend/src/V020PrototypeWorkspace.test.tsx::T24 placeholders repeat without writes and do not expose review or publish routes (disabled)",
+      "frontend/src/V020PrototypeWorkspace.test.tsx::T24 placeholders repeat without writes and do not expose review or publish routes (enabled)",
+      "frontend/src/V020PrototypeWorkspace.test.tsx::T24 placeholders repeat without writes and do not expose review or publish routes (occupied)",
+      "backend/tests/test_disabled_case_services.py::test_requirement_and_case_generation_services_are_explicitly_disabled"
+    ]
   },
   {
     "id": "I11-04",
     "title": "无业务写入",
     "spec": ".scratch/requirement-import-placeholder/spec.md",
     "tests": [
-      "frontend/src/V020RequirementsScreen.test.tsx::需求与风险占位只提示开发中，无文件选择、AI 请求或审核发布入口"
-    ],
-    "gap": "组件占位契约有证据，完整路由/运行状态/持久数据副作用需逐项人工核实"
+      "frontend/src/V020RequirementsScreen.test.tsx::需求与风险占位只提示开发中，无文件选择、AI 请求或审核发布入口",
+      "frontend/src/V020PrototypeWorkspace.test.tsx::T24 placeholders repeat without writes and do not expose review or publish routes (disabled)",
+      "frontend/src/V020PrototypeWorkspace.test.tsx::T24 placeholders repeat without writes and do not expose review or publish routes (enabled)",
+      "frontend/src/V020PrototypeWorkspace.test.tsx::T24 placeholders repeat without writes and do not expose review or publish routes (occupied)",
+      "backend/tests/test_disabled_case_services.py::test_requirement_and_case_generation_services_are_explicitly_disabled"
+    ]
   },
   {
     "id": "I11-05",
     "title": "相关 AI 入口",
     "spec": ".scratch/requirement-import-placeholder/spec.md",
     "tests": [
-      "frontend/src/V020RequirementsScreen.test.tsx::需求与风险占位只提示开发中，无文件选择、AI 请求或审核发布入口"
-    ],
-    "gap": "组件占位契约有证据，完整路由/运行状态/持久数据副作用需逐项人工核实"
+      "frontend/src/V020RequirementsScreen.test.tsx::需求与风险占位只提示开发中，无文件选择、AI 请求或审核发布入口",
+      "frontend/src/V020PrototypeWorkspace.test.tsx::T24 placeholders repeat without writes and do not expose review or publish routes (disabled)",
+      "frontend/src/V020PrototypeWorkspace.test.tsx::T24 placeholders repeat without writes and do not expose review or publish routes (enabled)",
+      "frontend/src/V020PrototypeWorkspace.test.tsx::T24 placeholders repeat without writes and do not expose review or publish routes (occupied)",
+      "backend/tests/test_disabled_case_services.py::test_requirement_and_case_generation_services_are_explicitly_disabled"
+    ]
   },
   {
     "id": "I11-06",
     "title": "提示关闭",
     "spec": ".scratch/requirement-import-placeholder/spec.md",
     "tests": [
-      "frontend/src/V020RequirementsScreen.test.tsx::需求与风险占位只提示开发中，无文件选择、AI 请求或审核发布入口"
-    ],
-    "gap": "组件占位契约有证据，完整路由/运行状态/持久数据副作用需逐项人工核实"
+      "frontend/src/V020RequirementsScreen.test.tsx::需求与风险占位只提示开发中，无文件选择、AI 请求或审核发布入口",
+      "frontend/src/V020PrototypeWorkspace.test.tsx::T24 placeholders repeat without writes and do not expose review or publish routes (disabled)",
+      "frontend/src/V020PrototypeWorkspace.test.tsx::T24 placeholders repeat without writes and do not expose review or publish routes (enabled)",
+      "frontend/src/V020PrototypeWorkspace.test.tsx::T24 placeholders repeat without writes and do not expose review or publish routes (occupied)",
+      "backend/tests/test_disabled_case_services.py::test_requirement_and_case_generation_services_are_explicitly_disabled"
+    ]
   },
   {
     "id": "I11-07",
@@ -1157,9 +1273,12 @@
     "title": "重复点击",
     "spec": ".scratch/requirement-import-placeholder/spec.md",
     "tests": [
-      "frontend/src/V020RequirementsScreen.test.tsx::需求与风险占位只提示开发中，无文件选择、AI 请求或审核发布入口"
-    ],
-    "gap": "组件占位契约有证据，完整路由/运行状态/持久数据副作用需逐项人工核实"
+      "frontend/src/V020RequirementsScreen.test.tsx::需求与风险占位只提示开发中，无文件选择、AI 请求或审核发布入口",
+      "frontend/src/V020PrototypeWorkspace.test.tsx::T24 placeholders repeat without writes and do not expose review or publish routes (disabled)",
+      "frontend/src/V020PrototypeWorkspace.test.tsx::T24 placeholders repeat without writes and do not expose review or publish routes (enabled)",
+      "frontend/src/V020PrototypeWorkspace.test.tsx::T24 placeholders repeat without writes and do not expose review or publish routes (occupied)",
+      "backend/tests/test_disabled_case_services.py::test_requirement_and_case_generation_services_are_explicitly_disabled"
+    ]
   },
   {
     "id": "LEGACY-01",

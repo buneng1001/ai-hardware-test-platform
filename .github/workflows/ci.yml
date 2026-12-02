@@ -90,6 +90,8 @@ jobs:
           pnpm typecheck
           pnpm format:check
           pnpm --dir frontend build
+      - name: T24 Chrome 刷新及跨项目 Mock 验收
+        run: node scripts/t24_browser_smoke.mjs "$(command -v google-chrome)" tmp/t24-browser.xml
       - name: 仓库安全扫描
         run: python scripts/check_repository_safety.py
       - name: 上传 Allure 与验收证据
@@ -104,7 +106,7 @@ jobs:
         if: always()
         run: |
           result=0
-          python scripts/run_t24_acceptance.py --backend tmp/t24-backend.xml --frontend tmp/t24-frontend.xml --output tmp/t24-acceptance || result=$?
+          python scripts/run_t24_acceptance.py --backend tmp/t24-backend.xml --frontend tmp/t24-frontend.xml --browser tmp/t24-browser.xml --output tmp/t24-acceptance --require-t24-complete || result=$?
           python scripts/check_artifact_safety.py tmp/t24-acceptance || { rm -rf tmp/t24-acceptance; exit 1; }
           exit "$result"
       - name: 上传 T24 安全验收矩阵
